@@ -1,0 +1,47 @@
+fullnameOverride: postgres
+
+image:
+  registry: registry-1.docker.io
+  repository: bitnami/postgresql
+  digest: "sha256:40a261ed77f3b8dc65eeeec98bb79c4d3ef3410d7e2af7cfcf3785a6af00e4c5"
+
+auth:
+  enablePostgresUser: true
+  username: chat
+  database: arcane-chat-db
+  existingSecret: postgres-auth
+  secretKeys:
+    adminPasswordKey: postgres-password
+    userPasswordKey: password
+
+architecture: standalone
+
+primary:
+  extendedConfiguration: |-
+    shared_buffers = 64MB
+    max_connections = 40
+    work_mem = 4MB
+    maintenance_work_mem = 32MB
+  initdb:
+    scripts:
+      01-app-privileges.sql: |
+        \connect "arcane-chat-db"
+        ALTER DATABASE "arcane-chat-db" OWNER TO postgres;
+        ALTER SCHEMA public OWNER TO postgres;
+        REVOKE CREATE ON SCHEMA public FROM PUBLIC, chat;
+        GRANT USAGE ON SCHEMA public TO chat;
+        GRANT CONNECT ON DATABASE "arcane-chat-db" TO chat;
+        ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
+          GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO chat;
+        ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
+          GRANT USAGE, SELECT ON SEQUENCES TO chat;
+  resourcesPreset: "none"
+  resources:
+    requests:
+      cpu: 100m
+      memory: 192Mi
+    limits:
+      memory: 384Mi
+  persistence:
+    storageClass: local-path-retain
+    size: 1Gi

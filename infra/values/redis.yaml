@@ -1,0 +1,31 @@
+fullnameOverride: redis
+
+image:
+  registry: registry-1.docker.io
+  repository: bitnami/redis
+  digest: "sha256:d75bda00b778ad5e03a639ec36e00f6665a5d7e0f35a6250be5b103fb2117275"
+
+architecture: standalone
+
+auth:
+  enabled: true
+  existingSecret: redis-auth
+  existingSecretPasswordKey: redis-password
+
+master:
+  configuration: |-
+    appendonly no
+    save 300 10
+    save 60 1000
+    maxmemory 64mb
+    maxmemory-policy noeviction
+  resourcesPreset: "none"
+  resources:
+    requests:
+      cpu: 50m
+      memory: 48Mi
+    limits:
+      memory: 96Mi
+  persistence:
+    storageClass: local-path
+    size: 1Gi

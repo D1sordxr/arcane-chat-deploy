@@ -1,0 +1,45 @@
+fullnameOverride: minio
+
+global:
+  security:
+    allowInsecureImages: true
+
+mode: standalone
+
+image:
+  registry: docker.io
+  repository: bitnamilegacy/minio
+  digest: "sha256:953d489a81cc4de7975f90e07202189c4325da39b0b92470b6a13c7ea99e36cd"
+
+updateStrategy:
+  type: Recreate
+
+extraEnvVars:
+  - name: GOMEMLIMIT
+    value: 300MiB
+
+console:
+  enabled: false
+  image:
+    registry: docker.io
+    repository: bitnamilegacy/minio-object-browser
+    digest: "sha256:4ca163354c4f4e2cf87a0c6cf668f47d07f7f176b53d9bd4bd16b81df62b2763"
+
+auth:
+  existingSecret: minio-auth
+  rootUserSecretKey: root-user
+  rootPasswordSecretKey: root-password
+
+defaultBuckets: voices
+
+resourcesPreset: "none"
+resources:
+  requests:
+    cpu: 100m
+    memory: 192Mi
+  limits:
+    memory: 384Mi
+
+persistence:
+  storageClass: local-path-retain
+  size: 1Gi
