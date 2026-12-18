@@ -1,0 +1,8 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: api-config
+  namespace: arcane-chat
+data:
+  HTTP_PORT: "8080"
+  GRPC_PORT: "9090"

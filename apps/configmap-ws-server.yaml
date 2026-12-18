@@ -1,0 +1,8 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ws-server-config
+  namespace: arcane-chat
+data:
+  HTTP_PORT: "8081"
+  API_GRPC_ADDRESS: "api:9090"

@@ -1,0 +1,30 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: env-probe
+  namespace: arcane-chat
+spec:
+  serviceAccountName: api
+  automountServiceAccountToken: false
+  restartPolicy: Never
+  enableServiceLinks: false
+  containers:
+    - name: probe
+      image: busybox:1.36
+      command:
+        - sh
+        - -c
+        - env | sort | sed -E 's/^([^=]*(PASSWORD|SECRET|TOKEN|KEY)[^=]*)=.+$/\1=<set>/'
+      envFrom:
+        - configMapRef:
+            name: infra-config
+        - configMapRef:
+            name: api-config
+        - secretRef:
+            name: api-env
+      resources:
+        requests:
+          cpu: 10m
+          memory: 16Mi
+        limits:
+          memory: 32Mi

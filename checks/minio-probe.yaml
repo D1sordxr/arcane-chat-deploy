@@ -1,0 +1,33 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: minio-probe
+  namespace: arcane-chat
+spec:
+  automountServiceAccountToken: false
+  restartPolicy: Never
+  enableServiceLinks: false
+  containers:
+    - name: mc
+      image: minio/mc:latest
+      command:
+        - sh
+        - -c
+        - mc alias set local http://minio:9000 "$ROOT_USER" "$ROOT_PASSWORD" && mc ls local
+      env:
+        - name: ROOT_USER
+          valueFrom:
+            secretKeyRef:
+              name: minio-auth
+              key: root-user
+        - name: ROOT_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: minio-auth
+              key: root-password
+      resources:
+        requests:
+          cpu: 20m
+          memory: 32Mi
+        limits:
+          memory: 64Mi

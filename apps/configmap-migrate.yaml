@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: migrate-config
+  namespace: arcane-chat
+data:
+  POSTGRES_USER: "postgres"
