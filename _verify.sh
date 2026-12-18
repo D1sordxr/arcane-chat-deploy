@@ -112,13 +112,17 @@ fi
 
 pg_query() {
     local secret_key=$1 user=$2 sql=$3
-    local pass
+    local pass quoted_pass quoted_user quoted_sql
     pass=$(k get secret postgres-auth -n "$NS" -o "jsonpath={.data.${secret_key}}" 2>/dev/null | base64 -d || true)
     if [ -z "$pass" ]; then
         return 1
     fi
-    printf '%s\n' "$pass" | k exec -i -n "$NS" postgres-0 -- \
-        sh -c 'IFS= read -r PGPASSWORD; export PGPASSWORD; psql -U "$1" -d arcane-chat-db -tAc "$2" </dev/null' _ "$user" "$sql" 2>/dev/null
+    quoted_pass="'${pass//\'/\'\\\'\'}'"
+    quoted_user="'${user//\'/\'\\\'\'}'"
+    quoted_sql="'${sql//\'/\'\\\'\'}'"
+    printf 'export PGPASSWORD=%s\npsql -U %s -d arcane-chat-db -tAc %s </dev/null\n' \
+        "$quoted_pass" "$quoted_user" "$quoted_sql" | \
+        k exec -i -n "$NS" postgres-0 -- sh 2>/dev/null
 }
 
 pg_chat=$(pg_query password chat "SELECT current_user;" || true)
