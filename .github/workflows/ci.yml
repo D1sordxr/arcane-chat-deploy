@@ -1,0 +1,154 @@
+name: ci
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check script permissions
+        run: |
+          set -euo pipefail
+          while read -r mode _ _ path; do
+            case "$path" in
+              lib/*.sh)
+                expected=100644
+                ;;
+              *.sh)
+                expected=100755
+                ;;
+              *)
+                continue
+                ;;
+            esac
+            if [ "$mode" != "$expected" ]; then
+              echo "$path: mode is $mode, expected $expected" >&2
+              exit 1
+            fi
+          done < <(git ls-files -s '*.sh')
+
+      - name: Check no comments in scripts and manifests
+        run: |
+          python3 - <<'PY'
+          import pathlib, subprocess, sys
+
+          exts = (".sh", ".yml", ".yaml")
+          tracked = subprocess.check_output(["git", "ls-files"], text=True).splitlines()
+          errors = []
+
+          def has_comment(line):
+              in_s = False
+              in_d = False
+              esc = False
+              for i, ch in enumerate(line):
+                  if esc:
+                      esc = False
+                      continue
+                  if ch == "\\" and not in_s:
+                      esc = True
+                      continue
+                  if ch == "'" and not in_d:
+                      in_s = not in_s
+                      continue
+                  if ch == '"' and not in_s:
+                      in_d = not in_d
+                      continue
+                  if ch == "#" and not in_s and not in_d:
+                      if i == 0 or line[i - 1].isspace():
+                          return True
+              return False
+
+          for path in tracked:
+              if not path.endswith(exts):
+                  continue
+              lines = pathlib.Path(path).read_text(encoding="utf-8").splitlines()
+              for idx, line in enumerate(lines, 1):
+                  if idx == 1 and line.startswith("#!"):
+                      continue
+                  if has_comment(line):
+                      errors.append(f"{path}:{idx}: {line}")
+
+          if errors:
+              print("\n".join(errors), file=sys.stderr)
+              sys.exit(1)
+          PY
+
+      - name: Shell syntax
+        run: |
+          set -euo pipefail
+          while IFS= read -r file; do
+            if head -n1 "$file" | grep -q 'env sh'; then
+              sh -n "$file"
+            else
+              bash -n "$file"
+            fi
+          done < <(git ls-files '*.sh')
+
+      - name: ShellCheck
+        run: |
+          set -euo pipefail
+          if ! command -v shellcheck >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y shellcheck
+          fi
+          shellcheck -s bash -e SC1091,SC2154 lib/*.sh
+          mapfile -t scripts < <(git ls-files '*.sh' ':!lib/*.sh')
+          shellcheck -e SC1091,SC2154 "${scripts[@]}"
+
+      - name: YAML parse
+        run: |
+          python3 - <<'PY'
+          import pathlib, subprocess, yaml
+
+          tracked = subprocess.check_output(["git", "ls-files"], text=True).splitlines()
+          for path in tracked:
+              if not path.endswith((".yml", ".yaml")):
+                  continue
+              list(yaml.safe_load_all(pathlib.Path(path).read_text(encoding="utf-8")))
+          PY
+
+      - name: Validate manifests with kubeconform
+        env:
+          KUBECONFORM_VERSION: v0.8.0
+          KUBECONFORM_SHA256: 9bc2bffbf71f261128533edaf912153948b7ff238f9a531ae6d34466ec287883
+        run: |
+          set -euo pipefail
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          curl -fsSL "https://github.com/yannh/kubeconform/releases/download/${KUBECONFORM_VERSION}/kubeconform-linux-amd64.tar.gz" -o "$tmp/kubeconform.tar.gz"
+          echo "${KUBECONFORM_SHA256}  $tmp/kubeconform.tar.gz" | sha256sum -c -
+          tar -xzf "$tmp/kubeconform.tar.gz" -C "$tmp" kubeconform
+          "$tmp/kubeconform" -strict -summary -ignore-missing-schemas \
+            namespace \
+            secrets \
+            apps \
+            checks
+
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Scan secrets with gitleaks
+        env:
+          GITLEAKS_VERSION: 8.30.1
+          GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+        run: |
+          set -euo pipefail
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          curl -fsSL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" -o "$tmp/gitleaks.tar.gz"
+          echo "${GITLEAKS_SHA256}  $tmp/gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf "$tmp/gitleaks.tar.gz" -C "$tmp" gitleaks
+          "$tmp/gitleaks" git --no-banner --redact --verbose
