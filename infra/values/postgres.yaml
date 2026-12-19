@@ -23,6 +23,9 @@ primary:
     work_mem = 4MB
     maintenance_work_mem = 32MB
   initdb:
+    user: postgres
+    existingSecret: postgres-auth
+    existingSecretKey: postgres-password
     scripts:
       01-app-privileges.sql: |
         \connect "arcane-chat-db"

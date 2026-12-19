@@ -48,20 +48,36 @@ ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
   GRANT USAGE, SELECT ON SEQUENCES TO chat;
 ```
 
-`ALTER DATABASE` и `ALTER SCHEMA public` обязательны: в PostgreSQL 15+ Bitnami
+`primary.initdb.user: postgres` с `existingSecret: postgres-auth` и
+`existingSecretKey: postgres-password` обязательны: если их не задать, Bitnami
+выполняет `initdb.scripts` от имени `auth.username` (`chat`), у которого нет
+прав на `ALTER DATABASE ... OWNER TO postgres` и
+`ALTER DEFAULT PRIVILEGES FOR ROLE postgres`.
+
+`ALTER DATABASE` и `ALTER SCHEMA public` тоже обязательны: в PostgreSQL 15+ Bitnami
 передаёт владение БД и схемой `public` пользователю `chat`, и пока он остаётся
 владельцем, он может создавать и удалять таблицы даже после `REVOKE CREATE`.
 `ALTER DEFAULT PRIVILEGES` автоматически выдаёт `chat` DML-права на все таблицы
 и sequences, которые позже создаст `postgres` в `public` — сами SQL-миграции в
 `arcane-chat-backend` править не нужно.
 
-Если PVC уже был инициализирован до добавления `ALTER SCHEMA public`, применить
-правку на живом поде без пересоздания тома (контекст `homelab`):
+Если PVC уже был инициализирован без этих настроек, применить права на живом
+поде без пересоздания тома (контекст `homelab`):
 
 ```bash
 { kubectl --context homelab get secret postgres-auth -n arcane-chat -o jsonpath='{.data.postgres-password}' | base64 -d; echo; } | \
   kubectl --context homelab exec -i -n arcane-chat postgres-0 -- \
-  sh -c 'IFS= read -r PGPASSWORD; export PGPASSWORD; psql -U postgres -d arcane-chat-db -c "ALTER SCHEMA public OWNER TO postgres; REVOKE CREATE ON SCHEMA public FROM PUBLIC, chat; GRANT USAGE ON SCHEMA public TO chat;" </dev/null'
+  sh -c 'IFS= read -r PGPASSWORD; export PGPASSWORD; psql -v ON_ERROR_STOP=1 -U postgres -d arcane-chat-db </dev/null <<'\''SQL'\''
+ALTER DATABASE "arcane-chat-db" OWNER TO postgres;
+ALTER SCHEMA public OWNER TO postgres;
+REVOKE CREATE ON SCHEMA public FROM PUBLIC, chat;
+GRANT USAGE ON SCHEMA public TO chat;
+GRANT CONNECT ON DATABASE "arcane-chat-db" TO chat;
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
+  GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO chat;
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
+  GRANT USAGE, SELECT ON SEQUENCES TO chat;
+SQL'
 ```
 
 ## Проверка

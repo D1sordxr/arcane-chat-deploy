@@ -159,7 +159,7 @@ Backend (после публикации образов в `ghcr.io`, настр
 | `namespace/arcane-chat`, 5 `ServiceAccount` | проверено на `homelab` |
 | Vault (`policies.sh`, `seed.sh`) | проверено на `homelab` (5 политик, 5 ролей, 5 секретов) |
 | ESO (`SecretStore`, `ExternalSecret`, тест изоляции) | проверено на `homelab` (`5/5 Valid`, `7/7 SecretSynced`, `isolation-test` → `SecretSyncedError`) |
-| PostgreSQL `18.11.1`, Redis `28.1.0`, MinIO `17.0.21` | развёрнуты (`1/1 Running`, `61Mi` / `5Mi` / `64Mi`); проверка ACL `chat` и `PING` — через `_verify.sh` |
+| PostgreSQL `18.11.1`, Redis `28.1.0`, MinIO `17.0.21` | проверено на `homelab` (`_verify.sh`: `43 ok, 0 fail, 0 warn`; `62Mi` / `6Mi` / `74Mi`) |
 | Приватный `ghcr.io` (`vault/_set-ghcr.sh`, `externalsecret-ghcr.yaml`) | добавлено, ожидает записи PAT и применения |
 | Backend (`migrate`, `api`, `ws-server`, `outbox-processor`, `HTTPRoute`) | добавлено, ожидает сборки образов `sha-a401ff5` и запуска `apps/_apply-all.sh` |
 | Frontend и голосовые сообщения (`MinIO :8443`, `sectionName: alt`) | следующий этап |
