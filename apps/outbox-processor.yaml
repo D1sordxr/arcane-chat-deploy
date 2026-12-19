@@ -1,0 +1,62 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: outbox-processor
+  namespace: arcane-chat
+  annotations:
+    reloader.stakater.com/auto: "true"
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: outbox-processor
+  template:
+    metadata:
+      labels:
+        app: outbox-processor
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      imagePullSecrets:
+        - name: ghcr-auth
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: outbox-processor
+          image: ghcr.io/d1sordxr/arcane-chat-outbox-processor:sha-a401ff5
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: GOMEMLIMIT
+              value: 48MiB
+          envFrom:
+            - configMapRef:
+                name: infra-config
+            - configMapRef:
+                name: outbox-processor-config
+            - secretRef:
+                name: outbox-processor-env
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: 25m
+              memory: 24Mi
+            limits:
+              memory: 64Mi
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 16Mi
