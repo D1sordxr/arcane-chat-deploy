@@ -188,13 +188,13 @@ docs/                     # пошаговая документация, decisio
 | `namespace/arcane-chat`, 5 `ServiceAccount` | проверено на `homelab` |
 | Vault (`policies.sh`, `seed.sh`) | проверено на `homelab` (5 политик, 5 ролей, 5 сгенерированных секретов + `ghcr` через `_set-ghcr.sh`) |
 | ESO (`SecretStore`, `ExternalSecret`, тест изоляции) | проверено на `homelab` (`5/5` Ready, `7/7` infra `SecretSynced` + `ghcr` = `8/8`, `isolation-test` → `SecretSyncedError`) |
-| PostgreSQL `18.11.1`, Redis `28.1.0`, MinIO `17.0.21` | проверено на `homelab` (`_verify.sh`: `43/43`, `0 fail, 0 warn`; `62Mi` / `6Mi` / `74Mi`) |
+| PostgreSQL `18.11.1`, Redis `28.1.0`, MinIO `17.0.21` | проверено на `homelab` (`_verify.sh`: `45/45`, `0 fail, 0 warn`; `62Mi` / `6Mi` / `74Mi`) |
 | Приватный `ghcr.io` (`vault/_set-ghcr.sh`, `externalsecret-ghcr.yaml`) | проверено на `homelab` (`SecretSynced`, `kubernetes.io/dockerconfigjson`) |
-| Backend (`migrate`, `api`, `ws-server`, `outbox-processor`, `HTTPRoute`) | проверено на `homelab` (`sha-1d3f706`; `sha-330346f` с auth rate limit, `LISTEN/NOTIFY` и очисткой outbox ждёт сборки и выкатки) |
-| Frontend (`nginx-unprivileged`, `/` в `HTTPRoute`) | проверено на `homelab` (`sha-294dba3`, `apps/_verify.sh`: `32/32`, `0 fail, 0 warn`) |
-| Голосовые сообщения (`MinIO :8443`, `sectionName: alt`, `PathPrefix /voices`) | проверено на `homelab` (`GET /voices -> 403`, `OPTIONS PUT -> 204`, запись и воспроизведение в браузере) |
-| Бэкапы PostgreSQL → MinIO (`CronJob`) | проверено на `homelab` (`./infra/_backup-now.sh` снял и загрузил `31 KiB`, `GET :8443/backups -> 404`) |
-| Итого проверок | `76/77` подтверждено (проверка бакета в `_verify.sh` исправлена на `mc ls`, ждёт повторного прогона) |
+| Backend (`migrate`, `api`, `ws-server`, `outbox-processor`, `HTTPRoute`) | проверено на `homelab` (`sha-330346f`, миграция `20261219140000`, auth rate limit `10`/`1m`, `outbox-processor` `listen_enabled: true` / `poll_interval: 10s` / cleaner активен; `api 5Mi`, `ws-server 3Mi`, `outbox-processor 2Mi`) |
+| Frontend (`nginx-unprivileged`, `/` в `HTTPRoute`) | проверено на `homelab` (`sha-294dba3`, `apps/_verify.sh`: `32/32`, `0 fail, 0 warn`; `frontend 4Mi`) |
+| Голосовые сообщения (`MinIO :8443`, `sectionName: alt`, `PathPrefix /voices`) | проверено на `homelab` (`GET /voices -> 403`, `OPTIONS PUT -> 204`, запись и воспроизведение в браузере проверены) |
+| Бэкапы PostgreSQL → MinIO (`CronJob`) | проверено на `homelab` (`./infra/_backup-now.sh` снял и загрузил `31 KiB`, бакет `backups` приватный, `GET :8443/backups -> 404`) |
+| Итого проверок | `77/77` read-only проверок пройдено на `homelab` (`45/45` `_verify.sh` + `32/32` `apps/_verify.sh`, `0 fail, 0 warn`) |
 
 ## Дальше
 

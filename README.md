@@ -188,13 +188,13 @@ docs/                     # step-by-step guides, decisions, troubleshooting (Rus
 | `namespace/arcane-chat`, 5 `ServiceAccount`s | verified on `homelab` |
 | Vault (`policies.sh`, `seed.sh`) | verified on `homelab` (5 policies, 5 roles, 5 seeded secrets + `ghcr` via `_set-ghcr.sh`) |
 | ESO (`SecretStore`, `ExternalSecret`, isolation test) | verified on `homelab` (`5/5` Ready, `7/7` infra `SecretSynced` + `ghcr` = `8/8`, `isolation-test` → `SecretSyncedError`) |
-| PostgreSQL `18.11.1`, Redis `28.1.0`, MinIO `17.0.21` | verified on `homelab` (`_verify.sh`: `43/43`, `0 fail, 0 warn`; `62Mi` / `6Mi` / `74Mi`) |
+| PostgreSQL `18.11.1`, Redis `28.1.0`, MinIO `17.0.21` | verified on `homelab` (`_verify.sh`: `45/45`, `0 fail, 0 warn`; `62Mi` / `6Mi` / `74Mi`) |
 | Private `ghcr.io` (`vault/_set-ghcr.sh`, `externalsecret-ghcr.yaml`) | verified on `homelab` (`SecretSynced`, `kubernetes.io/dockerconfigjson`) |
-| Backend (`migrate`, `api`, `ws-server`, `outbox-processor`, `HTTPRoute`) | verified on `homelab` (`sha-1d3f706`; `sha-330346f` with auth rate limit, `LISTEN/NOTIFY`, and outbox cleanup awaiting image build & rollout) |
-| Frontend (`nginx-unprivileged`, `/` in `HTTPRoute`) | verified on `homelab` (`sha-294dba3`, `apps/_verify.sh`: `32/32`, `0 fail, 0 warn`) |
-| Voice messages (`MinIO :8443`, `sectionName: alt`, `PathPrefix /voices`) | verified on `homelab` (`GET /voices -> 403`, `OPTIONS PUT -> 204`, browser upload/playback tested) |
-| PostgreSQL → MinIO backup `CronJob` | verified on `homelab` (`./infra/_backup-now.sh` dumped & uploaded `31 KiB`, `GET :8443/backups -> 404`) |
-| Total verification | `76/77` verified (`_verify.sh` bucket check fixed to `mc ls`, awaiting re-run) |
+| Backend (`migrate`, `api`, `ws-server`, `outbox-processor`, `HTTPRoute`) | verified on `homelab` (`sha-330346f`, migration `20261219140000`, auth rate limit `10`/`1m`, `outbox-processor` `listen_enabled: true` / `poll_interval: 10s` / cleaner active; `api 5Mi`, `ws-server 3Mi`, `outbox-processor 2Mi`) |
+| Frontend (`nginx-unprivileged`, `/` in `HTTPRoute`) | verified on `homelab` (`sha-294dba3`, `apps/_verify.sh`: `32/32`, `0 fail, 0 warn`; `frontend 4Mi`) |
+| Voice messages (`MinIO :8443`, `sectionName: alt`, `PathPrefix /voices`) | verified on `homelab` (`GET /voices -> 403`, `OPTIONS PUT -> 204`, browser recording and playback verified) |
+| PostgreSQL → MinIO backup `CronJob` | verified on `homelab` (`./infra/_backup-now.sh` dumped & uploaded `31 KiB`, `backups` bucket private, `GET :8443/backups -> 404`) |
+| Total verification | `77/77` read-only checks passing on `homelab` (`45/45` `_verify.sh` + `32/32` `apps/_verify.sh`, `0 fail, 0 warn`) |
 
 ## Next
 

@@ -26,10 +26,12 @@ HTTPS-origin воркера **без** завершающего слэша:
 
     HTTP_ALLOWED_ORIGINS=https://<worker>.<tailnet>.ts.net
 
-Скрипт `apps/_apply-origin.sh` создаёт `ConfigMap` `origin-config` только из
-этой переменной (не таща `KUBE_CONTEXT` в поды). Это обязательно для
-`ws-server`: браузер всегда отправляет заголовок `Origin` при WebSocket
-upgrade, даже на same-origin, и без совпадения сервер отвечает `403`.
+Скрипт `apps/_apply-origin.sh` создаёт `ConfigMap` `origin-config` с
+`HTTP_ALLOWED_ORIGINS` и выведенными из него `MINIO_PUBLIC_ENDPOINT`
+(`<host>:8443`) и `MINIO_PUBLIC_USE_SSL` (`true`), не таща `KUBE_CONTEXT` в
+поды. Заполнение `HTTP_ALLOWED_ORIGINS` обязательно для `ws-server`: браузер
+всегда отправляет заголовок `Origin` при WebSocket upgrade, даже на
+same-origin, и без совпадения сервер отвечает `403`.
 
 ## Развёртывание
 
@@ -91,13 +93,14 @@ upgrade, даже на same-origin, и без совпадения сервер 
 
     ./apps/_verify.sh
 
-Скрипт read-only и **не печатает** значение `HTTP_ALLOWED_ORIGINS` (имя tailnet
-не утечёт при копировании вывода). Проверяет:
+Скрипт read-only и **не печатает** значения `HTTP_ALLOWED_ORIGINS` и
+`MINIO_PUBLIC_ENDPOINT` (имя tailnet не утечёт при копировании вывода).
+Проверяет:
 
 - `externalsecret/ghcr` (`SecretSynced`) и тип `secret/ghcr-auth` (`dockerconfigjson`);
-- наличие всех 6 `ConfigMap` (включая заполненный `origin-config`);
+- наличие всех 6 `ConfigMap` (включая заполненный `origin-config` с `MINIO_PUBLIC_ENDPOINT` и `MINIO_PUBLIC_USE_SSL`);
 - таблицу `goose_db_version` от имени пользователя `chat` (подтверждает и накат
   миграций, и работу `ALTER DEFAULT PRIVILEGES`);
 - готовность `api`, `ws-server`, `outbox-processor`, `frontend` и порты `Service` (плюс отсутствие `8081` в `Service/frontend`);
-- `HTTPRoute` `Accepted=True` и `ResolvedRefs=True`;
-- внешний HTTPS-запрос: `GET /` → `200`, `GET /v1/auth/me` → `401`, `GET /healthz` → `404`.
+- `HTTPRoute` `arcane-chat-web` и `arcane-chat-minio` (`Accepted=True`, `ResolvedRefs=True`);
+- внешние HTTPS-запросы на `:443` (`GET /` → `200`, `GET /v1/auth/me` → `401`, `GET /healthz` → `404`) и `:8443` (голосовые и изоляция `backups`, подробнее — [09-voice](09-voice.md), [10-backups](10-backups.md)).

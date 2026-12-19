@@ -7,16 +7,16 @@ listener `Gateway` `traefik/traefik-gateway` (`sectionName: alt`, порт `:844
 ## Поток данных
 
 1. Браузер записывает аудио (`MediaRecorder`) и вызывает
-   `POST /v1/chats/{chat_id}/voices/upload-url`.
+   `POST /v1/chats/{chat_id}/voice-uploads`.
 2. `api` генерирует `object_key` (`<chat_id>/<uuid>`) и локально (офлайн)
    подписывает presigned `PUT`-URL на `https://<worker>.<tailnet>.ts.net:8443/voices/<object_key>`.
 3. Браузер делает CORS preflight `OPTIONS` и загружает файл напрямую `PUT` на
-   `:8443`, после чего сохраняет метаданные через `POST /v1/chats/{chat_id}/messages/voice`.
+   `:8443`, после чего сохраняет метаданные через `POST /v1/chats/{chat_id}/voice-messages`.
 4. Плеер воспроизводит аудио через `GET https://<worker>.<tailnet>.ts.net:8443/voices/<object_key>`.
 
 ## Что настроено в трёх репозиториях
 
-- **Backend (`arcane-chat-backend`, `sha-1d3f706`):**
+- **Backend (`arcane-chat-backend`, начиная с `sha-1d3f706`, сейчас `sha-330346f`):**
   - Внутренний клиент `minioConn` (`MINIO_ENDPOINT=minio:9000`, `MINIO_USE_SSL=false`)
     остался для health-check (`ListBuckets`) внутри кластера.
   - Отдельный `minioSigner` читает `MINIO_PUBLIC_ENDPOINT`, `MINIO_PUBLIC_USE_SSL`
@@ -36,7 +36,7 @@ listener `Gateway` `traefik/traefik-gateway` (`sectionName: alt`, порт `:844
   - [apps/httproute-minio.yaml](../apps/httproute-minio.yaml) привязан к
     `traefik/traefik-gateway` (`sectionName: alt`) и проксирует **только**
     `PathPrefix /voices` → `minio:9000`. Остальные пути (`/`, `/minio/health/*`,
-    `/minio/v2/metrics/*` и будущие бакеты вроде `backups`) возвращают `404` на
+    `/minio/v2/metrics/*` и другие бакеты вроде `backups`) возвращают `404` на
     уровне Traefik.
   - [infra/values/minio.yaml](../infra/values/minio.yaml) пробрасывает
     `MINIO_API_CORS_ALLOW_ORIGIN` из `origin-config` (`HTTP_ALLOWED_ORIGINS`,
@@ -60,8 +60,8 @@ listener `Gateway` `traefik/traefik-gateway` (`sectionName: alt`, порт `:844
 
 ## Порядок развёртывания
 
-После публикации образов `sha-1d3f706` (backend) и `sha-294dba3` (frontend) в
-`ghcr.io`:
+После публикации актуальных образов backend (`sha-330346f`) и frontend
+(`sha-294dba3`) в `ghcr.io`:
 
     ./apps/_apply-origin.sh
     ./infra/minio.sh

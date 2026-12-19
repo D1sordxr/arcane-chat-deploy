@@ -43,7 +43,8 @@
 ## Проверка
 
 Базовые проверки (`1/1 Running`, `pvc/minio` в `local-path-retain`, порт `9000`
-без `9001`) входят в `./_verify.sh`. Проверить список бакетов через `mc` можно
+без `9001`, существование и приватность бакета `backups` — `none`/`private`)
+входят в `./_verify.sh`. Проверить список бакетов через `mc` можно
 одноразовым подом из `checks/`:
 
     kubectl --context homelab apply -f checks/minio-probe.yaml
