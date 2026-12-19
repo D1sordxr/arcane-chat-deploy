@@ -70,6 +70,7 @@ Reloader, `metrics-server` и Traefik — он опирается строго �
 | 5. MinIO | Чарт `bitnami/minio` `17.0.21`, `bitnamilegacy`, `local-path-retain`, без консоли | [05-minio](docs/05-minio.md) |
 | 6. Приватный `ghcr.io` | GitHub PAT (`read:packages`), `vault/_set-ghcr.sh`, `ghcr-auth` | [06-registry](docs/06-registry.md) |
 | 7. Backend и Gateway API | `origin-config`, миграции, `api`, `ws-server`, `outbox-processor`, `HTTPRoute` | [07-backend](docs/07-backend.md) |
+| 8. Frontend (SPA) | `nginx-unprivileged`, `apps/frontend.yaml`, маршрут `/` в `HTTPRoute` | [08-frontend](docs/08-frontend.md) |
 
 Инфраструктурный слой (шаги 1–5):
 
@@ -97,7 +98,8 @@ Backend (после публикации образов в `ghcr.io`, настр
 | `api` (×1) | `50m` | `32Mi` | `128Mi` | `GOMEMLIMIT=100MiB` |
 | `ws-server` (×1) | `25m` | `24Mi` | `96Mi` | `GOMEMLIMIT=72MiB` |
 | `outbox-processor` (×1) | `25m` | `24Mi` | `64Mi` | `GOMEMLIMIT=48MiB` |
-| **Итого постоянно** | **350m** | **512Mi** | **1152Mi** | **~1.13 GiB** |
+| `frontend` (×1) | `20m` | `16Mi` | `64Mi` | `nginx-unprivileged:1.28-alpine` |
+| **Итого постоянно** | **370m** | **528Mi** | **1216Mi** | **~1.19 GiB** |
 | `migrate` (Job, разово) | `50m` | `32Mi` | `128Mi` | `ttlSecondsAfterFinished: 600` |
 
 ## Структура
@@ -133,6 +135,7 @@ Backend (после публикации образов в `ghcr.io`, настр
       api.yaml
       ws-server.yaml
       outbox-processor.yaml
+      frontend.yaml
       httproute-web.yaml
     checks/               одноразовые проверочные манифесты (изоляция, пробы, Reloader)
     docs/                 пошаговая документация, decisions и troubleshooting
@@ -162,12 +165,13 @@ Backend (после публикации образов в `ghcr.io`, настр
 | PostgreSQL `18.11.1`, Redis `28.1.0`, MinIO `17.0.21` | проверено на `homelab` (`_verify.sh`: `43 ok, 0 fail, 0 warn`; `62Mi` / `6Mi` / `74Mi`) |
 | Приватный `ghcr.io` (`vault/_set-ghcr.sh`, `externalsecret-ghcr.yaml`) | проверено на `homelab` (`SecretSynced`, `kubernetes.io/dockerconfigjson`) |
 | Backend (`migrate`, `api`, `ws-server`, `outbox-processor`, `HTTPRoute`) | проверено на `homelab` (`sha-a401ff5`, миграция `20261217043000`, `apps/_verify.sh`: `20 ok, 0 fail, 0 warn`; `api 5Mi`, `ws-server 2Mi`) |
-| Frontend и голосовые сообщения (`MinIO :8443`, `sectionName: alt`) | следующий этап |
+| Frontend (`nginx-unprivileged`, `/` в `HTTPRoute`) | добавлено, ожидает сборки образа `sha-85f8fc6` и запуска `apps/_apply-all.sh` |
+| Голосовые сообщения (`MinIO :8443`, `sectionName: alt`) | следующий этап |
 
 ## Дальше
 
-- Добавить `Dockerfile`, `nginx.conf` и CI в `arcane-chat-frontend`, затем
-  развернуть `frontend` на `/` в `httproute-web.yaml`.
+- Запушить `arcane-chat-frontend` для сборки образа `sha-85f8fc6` и выкатить
+  (`apps/_apply-all.sh`, затем `apps/_verify.sh`).
 - Подключить голосовые сообщения через MinIO (`sectionName: alt`, `:8443`, CORS
   и публичный endpoint подписи presigned PUT в backend).
 
