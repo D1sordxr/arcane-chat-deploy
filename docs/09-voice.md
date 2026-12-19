@@ -16,7 +16,7 @@ listener `Gateway` `traefik/traefik-gateway` (`sectionName: alt`, порт `:844
 
 ## Что настроено в трёх репозиториях
 
-- **Backend (`arcane-chat-backend`, начиная с `sha-1d3f706`, сейчас `sha-330346f`):**
+- **Backend (`arcane-chat-backend`, начиная с `sha-1d3f706`, сейчас `sha-dbd13b0`):**
   - Внутренний клиент `minioConn` (`MINIO_ENDPOINT=minio:9000`, `MINIO_USE_SSL=false`)
     остался для health-check (`ListBuckets`) внутри кластера.
   - Отдельный `minioSigner` читает `MINIO_PUBLIC_ENDPOINT`, `MINIO_PUBLIC_USE_SSL`
@@ -60,7 +60,7 @@ listener `Gateway` `traefik/traefik-gateway` (`sectionName: alt`, порт `:844
 
 ## Порядок развёртывания
 
-После публикации актуальных образов backend (`sha-330346f`) и frontend
+После публикации актуальных образов backend (`sha-dbd13b0`) и frontend
 (`sha-294dba3`) в `ghcr.io`:
 
     ./apps/_apply-origin.sh
