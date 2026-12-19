@@ -213,10 +213,10 @@ if [ -n "$minio_user" ] && [ -n "$minio_pass" ]; then
         } | k exec -i -n "$NS" deploy/minio -- sh 2>/dev/null || true
     )
 fi
-if grep -qw 'none' <<< "$backups_perm"; then
+if grep -qwE 'none|private' <<< "$backups_perm"; then
     ok "minio: bucket backups exists and is private"
 else
-    fail "minio: bucket backups missing or not private"
+    fail "minio: bucket backups missing or not private (${backups_perm:-empty})"
 fi
 
 top_out=$(k top pod -n "$NS" --no-headers 2>/dev/null || true)
