@@ -1,178 +1,193 @@
-# arcane-chat-deploy
+# Arcane Chat — Deploy
 
-Декларативный деплой и автоматизация для **Arcane Chat** на готовом
-Kubernetes-кластере [arcane-cluster](https://github.com/D1sordxr/arcane-cluster).
+English · [Русский](README.ru.md)
 
-Часть экосистемы **Arcane Chat**: [Cluster](https://github.com/D1sordxr/arcane-cluster) ·
-[Contracts](https://github.com/D1sordxr/arcane-chat-contracts) ·
-[Backend](https://github.com/D1sordxr/arcane-chat-backend) ·
-[Frontend](https://github.com/D1sordxr/arcane-chat-frontend) · **Deploy**.
+> Declarative Kubernetes deployment and automation for Arcane Chat on top of `arcane-cluster`: Vault policies and seeded KV v2 secrets via External Secrets Operator, pinned Bitnami Helm charts (PostgreSQL, Redis, MinIO), private `ghcr.io` pulls, Go backend workloads, SPA frontend, Gateway API routing, and 67 read-only verification checks.
 
-Репозиторий следует соглашениям `arcane-cluster`: никаких секретов, реальных
-IP и имён tailnet в git, никаких комментариев в скриптах и манифестах,
-прибитые версии Helm-чартов и образов, защита каждого скрипта проверкой
-контекста kubeconfig и подробные пошаговые пояснения в [docs/](docs/).
+![Kubernetes](https://img.shields.io/badge/Kubernetes-326CE5?style=flat-square&logo=kubernetes&logoColor=white)
+![Helm](https://img.shields.io/badge/Helm-0F1689?style=flat-square&logo=helm&logoColor=white)
+![Vault](https://img.shields.io/badge/Vault%20+%20ESO-000000?style=flat-square&logo=vault&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL%2018-4169E1?style=flat-square&logo=postgresql&logoColor=white)
+![Redis](https://img.shields.io/badge/Redis%208-DC382D?style=flat-square&logo=redis&logoColor=white)
+![MinIO](https://img.shields.io/badge/MinIO-C72E49?style=flat-square&logo=minio&logoColor=white)
 
-## Ключевой принцип
+Part of the **Arcane Chat** ecosystem: [Cluster](https://github.com/D1sordxr/arcane-cluster) · [Contracts](https://github.com/D1sordxr/arcane-chat-contracts) · [Backend](https://github.com/D1sordxr/arcane-chat-backend) · [Frontend](https://github.com/D1sordxr/arcane-chat-frontend) · **Deploy**
 
-Приложение ничего не знает про Vault — оно читает конфигурацию только из
-переменных окружения. Секретная часть хранится в Vault (KV v2) и доставляется
-в обычные Kubernetes `Secret` через External Secrets Operator (ESO), несекретная
-лежит в `ConfigMap`, а хост tailnet хранится локально в gitignored `deploy.env`.
-Одни и те же бинари одинаково запускаются локально и в кластере.
+Follows the conventions of [arcane-cluster](https://github.com/D1sordxr/arcane-cluster): no secrets, real IPs, or tailnet hostnames in git; no comments in scripts or manifests; pinned Helm chart versions and immutable image digests/tags; kubeconfig context guard on every script; and step-by-step guides in [docs/](docs/) *(in Russian)*.
 
-    Vault (KV v2, standalone)
-        │  kubernetes auth (отдельная роль и политика на сервис)
-        ▼
-    External Secrets Operator (SecretStore → ExternalSecret)
-        │
-        ▼
-    Kubernetes Secret  +  ConfigMap  ──►  Поды (envFrom / existingSecret / imagePullSecrets)
-        │
-        └── Reloader (reloader.stakater.com/auto: "true") перезапускает Deployment при обновлении
+## Core principle
 
-## Зависимости от кластера
+Applications know nothing about Vault — they read configuration solely from environment variables. Secrets live in Vault (KV v2) and sync into regular Kubernetes `Secret`s through External Secrets Operator (ESO), non-secret config lives in `ConfigMap`s, and the tailnet origin stays locally in gitignored `deploy.env`. The exact same binaries run identically locally and in the cluster.
 
-Репозиторий не устанавливает сам Kubernetes, CNI, StorageClass, Vault, ESO,
-Reloader, `metrics-server` и Traefik — он опирается строго на контракт
-`arcane-cluster`:
+```mermaid
+flowchart TD
+    V["Vault (KV v2, standalone)"] -- "kubernetes auth<br/>per-service role & policy" --> ESO["External Secrets Operator<br/>SecretStore → ExternalSecret"]
+    ESO --> SEC["Kubernetes Secret"]
+    CM["ConfigMap"] --> PODS["Pods<br/>envFrom / existingSecret / imagePullSecrets"]
+    SEC --> PODS
+    SEC -. "reloader.stakater.com/auto: true" .-> REL["Reloader<br/>restarts Deployment on change"]
+    REL -.-> PODS
+```
 
-- выделенный контекст kubeconfig (`homelab`);
-- `local-path` (`Delete`, default) и `local-path-retain` (`Retain`);
-- Vault (`standalone`, `http://vault.vault.svc:8200`) с включёнными `secret/`
-  (KV v2) и `kubernetes/` auth;
-- ESO с API `external-secrets.io/v1` и Reloader с аннотацией
-  `reloader.stakater.com/auto: "true"`;
-- Gateway API (`gateway.networking.k8s.io/v1`), `Gateway` `traefik/traefik-gateway`
-  (`sectionName: web` на `:443` и `sectionName: alt` на `:8443`, TLS через
-  `tailscale serve`);
-- образы приложений из приватного registry `ghcr.io` (через `imagePullSecret`).
+## Cluster dependencies
 
-Подробно — [00-prerequisites](docs/00-prerequisites.md).
+This repository does not install Kubernetes, CNI, StorageClasses, Vault, ESO, Reloader, `metrics-server`, or Traefik — it relies strictly on the `arcane-cluster` contract:
 
-## Порядок развёртывания
+- Dedicated kubeconfig context (`homelab`).
+- `local-path` (`Delete`, default) and `local-path-retain` (`Retain`).
+- Vault (`standalone`, `http://vault.vault.svc:8200`) with `secret/` (KV v2) and `kubernetes/` auth enabled.
+- ESO serving `external-secrets.io/v1` and Reloader watching `reloader.stakater.com/auto: "true"`.
+- Gateway API (`gateway.networking.k8s.io/v1`), `Gateway` `traefik/traefik-gateway` (`sectionName: web` on `:443` and `sectionName: alt` on `:8443`, TLS via `tailscale serve`).
+- Application images from private `ghcr.io` (pulled via `imagePullSecret` `ghcr-auth`).
 
-Скопируй шаблон локальной конфигурации (`deploy.env` в `.gitignore`):
+Details: [00-prerequisites](docs/00-prerequisites.md).
 
-    cp deploy.env.example deploy.env
+## Deployment order
 
-Переключи контекст `kubectl` на целевой кластер (`KUBE_CONTEXT` из `deploy.env`):
+Copy the local config template (`deploy.env` is gitignored):
 
-    kubectl config use-context homelab
+```bash
+cp deploy.env.example deploy.env
+```
 
-| Шаг | Что делает | Документ |
+Switch `kubectl` to the target context (`KUBE_CONTEXT` in `deploy.env`):
+
+```bash
+kubectl config use-context homelab
+```
+
+| Step | What it does | Doc |
 |---|---|---|
-| 0. Подготовка | Контракт кластера, утилиты, `deploy.env`, защита контекста | [00-prerequisites](docs/00-prerequisites.md) |
-| 1. Namespace и Vault | Namespace `arcane-chat`, SA, политики/роли и генерация секретов | [01-namespace-and-vault](docs/01-namespace-and-vault.md) |
-| 2. External Secrets | `SecretStore`, `ExternalSecret`, тест изоляции между ролями | [02-external-secrets](docs/02-external-secrets.md) |
-| 3. PostgreSQL | Чарт `bitnami/postgresql` `18.11.1`, `local-path-retain`, DDL/DML | [03-postgres](docs/03-postgres.md) |
-| 4. Redis | Чарт `bitnami/redis` `28.1.0`, `local-path`, Streams, лимит памяти | [04-redis](docs/04-redis.md) |
-| 5. MinIO | Чарт `bitnami/minio` `17.0.21`, `bitnamilegacy`, `local-path-retain`, без консоли | [05-minio](docs/05-minio.md) |
-| 6. Приватный `ghcr.io` | GitHub PAT (`read:packages`), `vault/_set-ghcr.sh`, `ghcr-auth` | [06-registry](docs/06-registry.md) |
-| 7. Backend и Gateway API | `origin-config`, миграции, `api`, `ws-server`, `outbox-processor`, `HTTPRoute` | [07-backend](docs/07-backend.md) |
-| 8. Frontend (SPA) | `nginx-unprivileged`, `apps/frontend.yaml`, маршрут `/` в `HTTPRoute` | [08-frontend](docs/08-frontend.md) |
+| 0. Prerequisites | Cluster contract, CLI tools, `deploy.env`, context guard | [00-prerequisites](docs/00-prerequisites.md) |
+| 1. Namespace & Vault | `arcane-chat` namespace, SAs, policies/roles, seeded secrets | [01-namespace-and-vault](docs/01-namespace-and-vault.md) |
+| 2. External Secrets | `SecretStore`, `ExternalSecret`, role isolation test | [02-external-secrets](docs/02-external-secrets.md) |
+| 3. PostgreSQL | `bitnami/postgresql` `18.11.1` (PG `18.6.0`), `local-path-retain`, DDL/DML split | [03-postgres](docs/03-postgres.md) |
+| 4. Redis | `bitnami/redis` `28.1.0` (Redis `8.10.1`), `local-path`, Streams, memory cap | [04-redis](docs/04-redis.md) |
+| 5. MinIO | `bitnami/minio` `17.0.21` (MinIO `2025.7.23`), `bitnamilegacy`, `local-path-retain`, no console | [05-minio](docs/05-minio.md) |
+| 6. Private `ghcr.io` | GitHub PAT (`read:packages`), `vault/_set-ghcr.sh`, `ghcr-auth` | [06-registry](docs/06-registry.md) |
+| 7. Backend & Gateway API | `origin-config`, migrations, `api`, `ws-server`, `outbox-processor`, `HTTPRoute` | [07-backend](docs/07-backend.md) |
+| 8. Frontend (SPA) | `nginx-unprivileged`, `apps/frontend.yaml`, `/` route in `HTTPRoute` | [08-frontend](docs/08-frontend.md) |
 
-Инфраструктурный слой (шаги 1–5):
+Infrastructure layer (steps 1–5; `43` read-only checks):
 
-    ./_apply-all.sh
-    ./_verify.sh
+```bash
+./_apply-all.sh
+./_verify.sh
+```
 
-Backend (после публикации образов в `ghcr.io`, настройки `vault/_set-ghcr.sh` и
-заполнения `HTTP_ALLOWED_ORIGINS` в `deploy.env`):
+Applications — backend and frontend (steps 7–8, after pushing images to `ghcr.io`, running `vault/_set-ghcr.sh`, and setting `HTTP_ALLOWED_ORIGINS` in `deploy.env`; `24` read-only checks):
 
-    ./apps/_apply-all.sh
-    ./apps/_verify.sh
+```bash
+./apps/_apply-all.sh
+./apps/_verify.sh
+```
 
-## Бюджет памяти
+Together, `_verify.sh` (`43`) and `apps/_verify.sh` (`24`) run **67** read-only checks without printing `HTTP_ALLOWED_ORIGINS`.
 
-Рабочие поды живут на одном воркере (`k8s-w1`: 4 vCPU, ~2.6 GiB RAM, ~1.6 GiB
-свободно под нагрузки, HDD 5400 RPM). У всех Bitnami-чартов отключён
-`resourcesPreset` и заданы явные лимиты памяти; `limits.cpu` намеренно не
-ставятся, чтобы избежать лишнего CFS-троттлинга.
+## Routing
 
-| Компонент | `requests.cpu` | `requests.memory` | `limits.memory` | Примечание |
+[apps/httproute-web.yaml](apps/httproute-web.yaml) attaches to `traefik/traefik-gateway` (`sectionName: web`) under a single HTTPS origin (`https://<worker>.<tailnet>.ts.net`):
+
+- `PathPrefix /v1` → `api:8080`
+- `Exact /ws` → `ws-server:8081`
+- `PathPrefix /` → `frontend:8080`
+
+Internal gRPC (`api:9090`) and `/healthz` probes (`api`, `ws-server`, `frontend:8081`) are not exposed externally.
+
+## Memory budget
+
+Workloads run on a single worker node (`4 vCPU`, `~2.6 GiB RAM`, `~1.6 GiB` free for workloads, HDD 5400 RPM). Every Bitnami chart sets `resourcesPreset: "none"` with explicit memory limits; `limits.cpu` is intentionally omitted to avoid unnecessary CFS throttling.
+
+| Component | `requests.cpu` | `requests.memory` | `limits.memory` | Notes |
 |---|---:|---:|---:|---|
 | `postgres` | `100m` | `192Mi` | `384Mi` | `local-path-retain` |
 | `redis` | `50m` | `48Mi` | `96Mi` | `local-path` |
-| `minio` | `100m` | `192Mi` | `384Mi` | `local-path-retain`, без консоли |
+| `minio` | `100m` | `192Mi` | `384Mi` | `local-path-retain`, `GOMEMLIMIT=300MiB`, no console |
 | `api` (×1) | `50m` | `32Mi` | `128Mi` | `GOMEMLIMIT=100MiB` |
 | `ws-server` (×1) | `25m` | `24Mi` | `96Mi` | `GOMEMLIMIT=72MiB` |
-| `outbox-processor` (×1) | `25m` | `24Mi` | `64Mi` | `GOMEMLIMIT=48MiB` |
+| `outbox-processor` (×1) | `25m` | `24Mi` | `64Mi` | `GOMEMLIMIT=48MiB`, `Recreate` strategy |
 | `frontend` (×1) | `20m` | `16Mi` | `64Mi` | `nginx-unprivileged:1.28-alpine` |
-| **Итого постоянно** | **370m** | **528Mi** | **1216Mi** | **~1.19 GiB** |
-| `migrate` (Job, разово) | `50m` | `32Mi` | `128Mi` | `ttlSecondsAfterFinished: 600` |
+| **Total steady-state** | **370m** | **528Mi** | **1216Mi** | **~1.19 GiB** |
+| `migrate` (Job, one-shot) | `50m` | `32Mi` | `128Mi` | `ttlSecondsAfterFinished: 600` |
 
-## Структура
+## CI
 
-    deploy.env.example    шаблон локальных переменных; deploy.env не коммитится
-    _apply-all.sh         единый запуск инфры: namespace, SA, Vault, ESO, infra
-    _verify.sh            read-only проверка инфры, прав Postgres и Redis
-    lib/
-      env.sh              загрузка deploy.env и проверка обязательных переменных
-      guard.sh            отказ при несовпадении kubectl current-context и KUBE_CONTEXT
-    namespace/            namespace arcane-chat и _apply.sh
-    vault/
-      _run.sh             передача VAULT_TOKEN по stdin в vault-0 (не светится в ps)
-      _set-ghcr.sh        запись GHCR username/token в secret/arcane-chat/ghcr по stdin
-      policies.sh         5 политик и 5 ролей с префиксом arcane-chat-
-      seed.sh             идемпотентная генерация случайных секретов в KV v2
-    secrets/              SecretStore, ExternalSecret (включая ghcr) и _apply.sh
-    infra/
-      _apply-all.sh       последовательная установка Postgres, Redis, MinIO
-      postgres.sh         helm upgrade --install --version 18.11.1
-      redis.sh            helm upgrade --install --version 28.1.0
-      minio.sh            helm upgrade --install --version 17.0.21
-      values/             values-файлы чартов (postgres.yaml, redis.yaml, minio.yaml)
-    apps/
-      _apply-all.sh       SA, origin-config, ConfigMap'ы, миграции, backend, HTTPRoute
-      _apply-sa.sh        применение ServiceAccount'ов
-      _apply-origin.sh    создание origin-config из HTTP_ALLOWED_ORIGINS в deploy.env
-      _migrate.sh         перезапуск Job migrate и ожидание Complete
-      _verify.sh          read-only проверка ghcr-auth, миграций, подов и HTTPRoute
-      serviceaccounts.yaml
-      configmap-*.yaml
-      job-migrate.yaml
-      api.yaml
-      ws-server.yaml
-      outbox-processor.yaml
-      frontend.yaml
-      httproute-web.yaml
-    checks/               одноразовые проверочные манифесты (изоляция, пробы, Reloader)
-    docs/                 пошаговая документация, decisions и troubleshooting
+[ci.yml](.github/workflows/ci.yml) runs on pushes to `main` and pull requests:
 
-## Соглашения
+- Script permission checks (`lib/*.sh` `0644`, other `*.sh` `0755`).
+- No-comments check on scripts and YAML manifests.
+- `sh -n` / `bash -n` syntax checks and `ShellCheck`.
+- YAML parsing and strict `kubeconform` (`v0.8.0`) validation across `namespace/`, `secrets/`, `apps/`, and `checks/`.
+- Secret scanning across git history with `gitleaks` (`8.30.1`).
 
-- **Точки входа начинаются с `_`.** Скрипты вроде `_apply-all.sh`, `_apply.sh`,
-  `_run.sh`, `_set-ghcr.sh`, `_migrate.sh`, `_verify.sh` предназначены для
-  прямого запуска.
-- **Каждый скрипт, обращающийся к кластеру, подключает `lib/guard.sh`** и
-  передаёт `--context "$KUBE_CONTEXT"` / `--kube-context "$KUBE_CONTEXT"` явно.
-- **Секреты не попадают в git и в `ps`.** Токены Vault/GHCR и пароли
-  передаются через stdin, а проверочные поды в `checks/` маскируют значения или
-  печатают короткий SHA-256-отпечаток.
-- **Версии чартов и образов прибиты.** Скрипты повторяемы и не обновляют
-  зависимости случайно.
-- **Никаких комментариев в скриптах и манифестах** (кроме шебанга). Все
-  пояснения живут в [docs/](docs/), правило проверяется в CI.
+## Repository layout
 
-## Состояние
+```text
+.github/workflows/
+  ci.yml                  # lint, YAML parse, kubeconform, gitleaks
+deploy.env.example        # local variable template; deploy.env is gitignored
+_apply-all.sh             # infra entrypoint: namespace, SA, Vault, ESO, infra
+_verify.sh                # read-only infra, Postgres, and Redis checks (43 checks)
+lib/
+  env.sh                  # loads deploy.env and validates required variables
+  guard.sh                # aborts if kubectl current-context != KUBE_CONTEXT
+namespace/                # arcane-chat namespace and _apply.sh
+vault/
+  _run.sh                 # pipes VAULT_TOKEN over stdin into vault-0 (hidden from ps)
+  _set-ghcr.sh            # stores GHCR username/token in secret/arcane-chat/ghcr via stdin
+  policies.sh             # 5 policies and 5 roles prefixed with arcane-chat-
+  seed.sh                 # idempotent random secret generation in KV v2 (5 secrets)
+secrets/                  # 5 SecretStores, 8 ExternalSecrets (incl. ghcr), and _apply.sh
+infra/
+  _apply-all.sh           # installs Postgres, Redis, MinIO in order
+  postgres.sh             # helm upgrade --install --version 18.11.1
+  redis.sh                # helm upgrade --install --version 28.1.0
+  minio.sh                # helm upgrade --install --version 17.0.21
+  values/                 # pinned chart values (postgres.yaml, redis.yaml, minio.yaml)
+apps/
+  _apply-all.sh           # SA, origin-config, ConfigMaps, migrations, backend, frontend, HTTPRoute
+  _apply-sa.sh            # applies ServiceAccounts
+  _apply-origin.sh        # creates origin-config from HTTP_ALLOWED_ORIGINS in deploy.env
+  _migrate.sh             # recreates Job migrate and waits for Complete
+  _verify.sh              # read-only ghcr-auth, migrations, pods, and HTTPRoute checks (24 checks)
+  serviceaccounts.yaml
+  configmap-*.yaml
+  job-migrate.yaml
+  api.yaml
+  ws-server.yaml
+  outbox-processor.yaml
+  frontend.yaml
+  httproute-web.yaml
+checks/                   # one-off verification manifests (isolation, probes, Reloader)
+docs/                     # step-by-step guides, decisions, troubleshooting (Russian)
+```
 
-| Компонент | Состояние |
+## Conventions
+
+- **Entrypoints start with `_`.** Scripts like `_apply-all.sh`, `_apply.sh`, `_run.sh`, `_set-ghcr.sh`, `_migrate.sh`, and `_verify.sh` are meant to be run directly.
+- **Every cluster-touching script sources `lib/guard.sh`** and passes `--context "$KUBE_CONTEXT"` / `--kube-context "$KUBE_CONTEXT"` explicitly.
+- **Secrets never enter git or `ps`.** Vault/GHCR tokens and passwords are piped via stdin; probe manifests in `checks/` mask values or print short SHA-256 fingerprints.
+- **Chart versions and image tags/digests are pinned.** Re-running scripts never pulls unexpected updates.
+- **No comments in scripts or manifests** (except the shebang). Explanations live in [docs/](docs/) and CI enforces the rule.
+
+## Status
+
+| Component | State |
 |---|---|
-| `namespace/arcane-chat`, 5 `ServiceAccount` | проверено на `homelab` |
-| Vault (`policies.sh`, `seed.sh`) | проверено на `homelab` (5 политик, 5 ролей, 5 секретов) |
-| ESO (`SecretStore`, `ExternalSecret`, тест изоляции) | проверено на `homelab` (`5/5 Valid`, `7/7 SecretSynced`, `isolation-test` → `SecretSyncedError`) |
-| PostgreSQL `18.11.1`, Redis `28.1.0`, MinIO `17.0.21` | проверено на `homelab` (`_verify.sh`: `43 ok, 0 fail, 0 warn`; `62Mi` / `6Mi` / `74Mi`) |
-| Приватный `ghcr.io` (`vault/_set-ghcr.sh`, `externalsecret-ghcr.yaml`) | проверено на `homelab` (`SecretSynced`, `kubernetes.io/dockerconfigjson`) |
-| Backend (`migrate`, `api`, `ws-server`, `outbox-processor`, `HTTPRoute`) | проверено на `homelab` (`sha-a401ff5`, миграция `20261217043000`; `api 9Mi`, `ws-server 5Mi`, `outbox-processor 4Mi`) |
-| Frontend (`nginx-unprivileged`, `/` в `HTTPRoute`) | проверено на `homelab` (`sha-514631b`, `apps/_verify.sh`: `24 ok, 0 fail, 0 warn`; `frontend 4Mi`) |
-| Голосовые сообщения (`MinIO :8443`, `sectionName: alt`) | следующий этап |
+| `namespace/arcane-chat`, 5 `ServiceAccount`s | verified on `homelab` |
+| Vault (`policies.sh`, `seed.sh`) | verified on `homelab` (5 policies, 5 roles, 5 seeded secrets + `ghcr` via `_set-ghcr.sh`) |
+| ESO (`SecretStore`, `ExternalSecret`, isolation test) | verified on `homelab` (`5/5` Ready, `7/7` infra `SecretSynced` + `ghcr` = `8/8`, `isolation-test` → `SecretSyncedError`) |
+| PostgreSQL `18.11.1`, Redis `28.1.0`, MinIO `17.0.21` | verified on `homelab` (`_verify.sh`: `43/43`, `0 fail, 0 warn`; `62Mi` / `6Mi` / `74Mi`) |
+| Private `ghcr.io` (`vault/_set-ghcr.sh`, `externalsecret-ghcr.yaml`) | verified on `homelab` (`SecretSynced`, `kubernetes.io/dockerconfigjson`) |
+| Backend (`migrate`, `api`, `ws-server`, `outbox-processor`, `HTTPRoute`) | verified on `homelab` (`sha-a401ff5`, migration `20261217043000`; `api 9Mi`, `ws-server 5Mi`, `outbox-processor 4Mi`) |
+| Frontend (`nginx-unprivileged`, `/` in `HTTPRoute`) | verified on `homelab` (`sha-514631b`, `apps/_verify.sh`: `24/24`, `0 fail, 0 warn`; `frontend 4Mi`) |
+| Total verification | `67/67` read-only checks passing (`43` infra + `24` apps) |
+| Voice messages (`MinIO :8443`, `sectionName: alt`) | next stage |
 
-## Дальше
+## Next
 
-- Подключить голосовые сообщения через MinIO (`sectionName: alt`, `:8443`, CORS
-  и публичный endpoint подписи presigned PUT в backend).
+- Wire up voice messages through MinIO (`sectionName: alt`, `:8443`, CORS, and a public presigned `PUT` endpoint in the backend).
 
-## Лицензия
+## License
 
-MIT, см. [LICENSE](LICENSE).
+MIT, see [LICENSE](LICENSE).
