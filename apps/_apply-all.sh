@@ -28,8 +28,10 @@ kubectl --context "$KUBE_CONTEXT" apply \
     -f api.yaml \
     -f ws-server.yaml \
     -f outbox-processor.yaml \
+    -f frontend.yaml \
     -f httproute-web.yaml
 
 kubectl --context "$KUBE_CONTEXT" rollout status deployment/api -n arcane-chat --timeout=180s
 kubectl --context "$KUBE_CONTEXT" rollout status deployment/ws-server -n arcane-chat --timeout=180s
 kubectl --context "$KUBE_CONTEXT" rollout status deployment/outbox-processor -n arcane-chat --timeout=180s
+kubectl --context "$KUBE_CONTEXT" rollout status deployment/frontend -n arcane-chat --timeout=180s

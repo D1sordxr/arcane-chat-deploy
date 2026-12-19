@@ -23,3 +23,10 @@ spec:
       backendRefs:
         - name: ws-server
           port: 8081
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+      backendRefs:
+        - name: frontend
+          port: 8080

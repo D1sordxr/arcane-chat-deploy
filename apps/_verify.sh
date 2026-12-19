@@ -69,7 +69,7 @@ else
     fail "migrations check failed (goose_db_version returned '${migration_ver:-empty}')"
 fi
 
-for deploy in api ws-server outbox-processor; do
+for deploy in api ws-server outbox-processor frontend; do
     desired=$(k get deployment "$deploy" -n "$NS" -o jsonpath='{.spec.replicas}' 2>/dev/null || true)
     ready=$(k get deployment "$deploy" -n "$NS" -o jsonpath='{.status.readyReplicas}' 2>/dev/null || true)
     if [ "${desired:-0}" -ge 1 ] 2>/dev/null && [ "${ready:-0}" = "$desired" ]; then
@@ -79,7 +79,7 @@ for deploy in api ws-server outbox-processor; do
     fi
 done
 
-for spec in api:8080 api:9090 ws-server:8081; do
+for spec in api:8080 api:9090 ws-server:8081 frontend:8080; do
     svc=${spec%%:*}
     port=${spec#*:}
     ports=$(k get svc "$svc" -n "$NS" -o jsonpath='{.spec.ports[*].port}' 2>/dev/null || true)
@@ -89,6 +89,13 @@ for spec in api:8080 api:9090 ws-server:8081; do
         fail "svc/$svc missing port $port (got: ${ports:-missing})"
     fi
 done
+
+frontend_ports=$(k get svc frontend -n "$NS" -o jsonpath='{.spec.ports[*].port}' 2>/dev/null || true)
+if grep -qw "8081" <<< "$frontend_ports"; then
+    warn "svc/frontend exposes health port 8081"
+else
+    ok "frontend health port 8081 not exposed"
+fi
 
 route_accepted=$(k get httproute arcane-chat-web -n "$NS" -o jsonpath='{.status.parents[0].conditions[?(@.type=="Accepted")].status}' 2>/dev/null || true)
 route_resolved=$(k get httproute arcane-chat-web -n "$NS" -o jsonpath='{.status.parents[0].conditions[?(@.type=="ResolvedRefs")].status}' 2>/dev/null || true)
@@ -106,6 +113,13 @@ fi
 first_origin=${origin_val%%,*}
 first_origin=${first_origin%/}
 if command -v curl >/dev/null 2>&1 && [[ "$first_origin" == https://* && "$first_origin" != *"<"* && "$first_origin" != *">"* ]]; then
+    code_root=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 5 "${first_origin}/" 2>/dev/null || true)
+    code_root=${code_root:-000}
+    if [ "$code_root" = "200" ]; then
+        ok "gateway GET / -> 200"
+    else
+        fail "gateway GET / -> $code_root, expected 200"
+    fi
     code_me=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 5 "${first_origin}/v1/auth/me" 2>/dev/null || true)
     code_me=${code_me:-000}
     if [ "$code_me" = "401" ]; then
@@ -124,7 +138,7 @@ else
     warn "skipping external HTTPS check (curl missing or origin not https)"
 fi
 
-top_out=$(k top pod -n "$NS" -l 'app in (api,ws-server,outbox-processor)' --no-headers 2>/dev/null || true)
+top_out=$(k top pod -n "$NS" -l 'app in (api,ws-server,outbox-processor,frontend)' --no-headers 2>/dev/null || true)
 if [ -n "$top_out" ]; then
     while IFS= read -r line; do
         info "pod usage: $line"
