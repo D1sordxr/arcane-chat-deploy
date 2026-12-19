@@ -50,3 +50,28 @@ PostgreSQL и MinIO хранят единственную копию данны�
 Дефолтные пресеты Bitnami подбираются без учёта этого бюджета, поэтому везде
 выставлен `resourcesPreset: "none"` и явные `requests`/`limits` по памяти.
 Веб-консоль MinIO отключена, чтобы не тратить лишние 64–128 MiB на редкий UI.
+
+## Приватный `ghcr.io` и `imagePullSecret` через `arcane-chat-infra`
+
+Хотя исходники `arcane-chat-backend` открыты, пакеты `ghcr.io` оставлены
+приватными, чтобы отработать и закрепить стандартную продакшн-схему с
+`imagePullSecret` (`kubernetes.io/dockerconfigjson` через Vault + ESO). Путь
+`secret/data/arcane-chat/ghcr` выдан роли `arcane-chat-infra`, а не сервисам:
+`kubelet` подхватывает `ghcr-auth` при скачивании образа, а сами поды не имеют
+доступа к GitHub PAT.
+
+## `outbox-processor` без probes и со стратегией `Recreate`
+
+Бинарь `cmd/outbox-processor` не поднимает HTTP/gRPC-сервер, а образ собран
+`FROM scratch` (без shell для `exec`-проб). Добавлять фиктивный порт только
+ради пробы в манифестах нельзя — до появления health-эндпоинта в backend
+контроль опирается на статус процесса (`packages/app` завершает под при ошибке).
+Стратегия `Recreate` исключает одновременную работу двух реплик-поллеров во
+время обновления.
+
+## Разделение `_verify.sh` и `apps/_verify.sh`
+
+Корневой `./_verify.sh` проверяет только инфраструктурный слой (namespace, SA,
+базовые секреты, Postgres, Redis, MinIO), чтобы его можно было прогонять с
+`0 fail` ещё до создания GHCR-токена и выкатки приложений. Слой приложений и
+`ghcr-auth` проверяется отдельно через `./apps/_verify.sh`.

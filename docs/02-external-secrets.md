@@ -24,6 +24,7 @@
 | `postgres` | `vault-infra` | `postgres-auth` | `password`, `postgres-password` |
 | `redis` | `vault-infra` | `redis-auth` | `redis-password` |
 | `minio` | `vault-infra` | `minio-auth` | `root-user`, `root-password` |
+| `ghcr` | `vault-infra` | `ghcr-auth` (`dockerconfigjson`) | `.dockerconfigjson` (из `username` и `token`) |
 
 Один и тот же пароль в Vault переименовывается в разные ключи через `spec.data`
 и `remoteRef.property`: Helm-чарт PostgreSQL ждёт `password` и

@@ -42,7 +42,7 @@
 | `arcane-chat-api` | `api` | `jwt`, `postgres`, `minio` |
 | `arcane-chat-ws-server` | `ws-server` | `jwt`, `redis` |
 | `arcane-chat-outbox-processor` | `outbox-processor` | `postgres`, `redis` |
-| `arcane-chat-infra` | `infra` | `postgres`, `postgres-admin`, `redis`, `minio` |
+| `arcane-chat-infra` | `infra` | `postgres`, `postgres-admin`, `redis`, `minio`, `ghcr` |
 | `arcane-chat-migrate` | `migrate` | `postgres-admin` |
 
 Обрати внимание: `postgres` и `postgres-admin` — **два разных пути**. В KV v2

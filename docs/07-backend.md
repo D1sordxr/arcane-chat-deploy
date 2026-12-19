@@ -1,0 +1,89 @@
+# 7. Backend и Gateway API
+
+На этом шаге накатываются миграции БД и запускаются три сервиса backend
+(`api`, `ws-server`, `outbox-processor`) за общим `Gateway`
+`traefik/traefik-gateway`.
+
+## Сборка и публикация образов
+
+В `arcane-chat-backend` добавлен workflow `.github/workflows/images.yml`. При
+пуше в `main` или тега `v*` он собирает матрицу из четырёх `linux/amd64`-образов
+(`FROM scratch`, `USER 65532:65532`) и пушит их в `ghcr.io`:
+
+- `ghcr.io/d1sordxr/arcane-chat-api`
+- `ghcr.io/d1sordxr/arcane-chat-ws-server`
+- `ghcr.io/d1sordxr/arcane-chat-outbox-processor`
+- `ghcr.io/d1sordxr/arcane-chat-migrate`
+
+Каждой сборке назначаются теги `sha-<7 символов коммита>`, semver (для `v*`) и
+`latest` (для `main`). В манифестах `apps/` образы прибиваются по
+неизменяемому `sha-...` тегу с `imagePullPolicy: IfNotPresent`.
+
+## Заполнить `HTTP_ALLOWED_ORIGINS`
+
+Открой локальный `deploy.env` (не коммитится) и замени плейсхолдер на реальный
+HTTPS-origin воркера **без** завершающего слэша:
+
+    HTTP_ALLOWED_ORIGINS=https://<worker>.<tailnet>.ts.net
+
+Скрипт `apps/_apply-origin.sh` создаёт `ConfigMap` `origin-config` только из
+этой переменной (не таща `KUBE_CONTEXT` в поды). Это обязательно для
+`ws-server`: браузер всегда отправляет заголовок `Origin` при WebSocket
+upgrade, даже на same-origin, и без совпадения сервер отвечает `403`.
+
+## Развёртывание
+
+    ./apps/_apply-all.sh
+
+Что выполняется по порядку:
+
+1. Проверка наличия `secret/ghcr-auth`.
+2. `apps/_apply-sa.sh` — `ServiceAccount`'ы.
+3. `apps/_apply-origin.sh` — `ConfigMap` `origin-config` из `deploy.env`.
+4. Применение `apps/configmap-*.yaml` (`infra`, `api`, `ws-server`,
+   `outbox-processor`, `migrate`).
+5. `apps/_migrate.sh` — пересоздаёт `Job` `migrate` (объект `Job` неизменяем),
+   ждёт `Complete` и печатает логи `goose`.
+6. Применение `api.yaml`, `ws-server.yaml`, `outbox-processor.yaml`,
+   `httproute-web.yaml` и ожидание `rollout status`.
+
+## Особенности подов
+
+- Все поды запускаются с `runAsNonRoot: true`, `65532:65532`,
+  `readOnlyRootFilesystem: true`, `allowPrivilegeEscalation: false`,
+  `capabilities.drop: [ALL]`, `seccompProfile: RuntimeDefault`,
+  `enableServiceLinks: false`, `automountServiceAccountToken: false` и
+  `emptyDir` на `/tmp` (`16Mi`).
+- На всех трёх `Deployment` включён `reloader.stakater.com/auto: "true"`.
+- У `api` и `ws-server` настроены `startupProbe`, `readinessProbe` и
+  `livenessProbe` на `GET /healthz`.
+- У `outbox-processor` нет HTTP/gRPC-сервера, а образ собран `FROM scratch`
+  (без shell), поэтому probes у него отсутствуют до добавления health-эндпоинта
+  в коде. Стратегия обновления — `Recreate`, чтобы при выкатке два процесса не
+  конкурировали за чтение outbox-таблицы. Интервал опроса увеличен до `500ms`
+  (вместо дефолтных `200ms`), чтобы беречь HDD 5400 RPM.
+
+## Внешний вход (`HTTPRoute`)
+
+[httproute-web.yaml](../apps/httproute-web.yaml) (`gateway.networking.k8s.io/v1`)
+привязан к `traefik/traefik-gateway` (`sectionName: web`, `hostnames` опущен):
+
+- `PathPrefix /v1` → `api:8080`
+- `Exact /ws` → `ws-server:8081`
+
+Эндпоинт `/healthz` и внутренний gRPC-порт `api:9090` наружу не публикуются.
+
+## Проверка
+
+    ./apps/_verify.sh
+
+Скрипт read-only и **не печатает** значение `HTTP_ALLOWED_ORIGINS` (имя tailnet
+не утечёт при копировании вывода). Проверяет:
+
+- `externalsecret/ghcr` (`SecretSynced`) и тип `secret/ghcr-auth` (`dockerconfigjson`);
+- наличие всех 6 `ConfigMap` (включая заполненный `origin-config`);
+- таблицу `goose_db_version` от имени пользователя `chat` (подтверждает и накат
+  миграций, и работу `ALTER DEFAULT PRIVILEGES`);
+- готовность `api`, `ws-server`, `outbox-processor` и порты `Service`;
+- `HTTPRoute` `Accepted=True` и `ResolvedRefs=True`;
+- внешний HTTPS-запрос: `GET /v1/auth/me` → `401`, `GET /healthz` → `404`.
