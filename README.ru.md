@@ -2,7 +2,7 @@
 
 [English](README.md) · Русский
 
-> Декларативный деплой и автоматизация для **Arcane Chat** поверх `arcane-cluster`: политики Vault и генерация секретов KV v2 через External Secrets Operator, прибитые Helm-чарты Bitnami (PostgreSQL, Redis, MinIO), приватный `ghcr.io`, Go-бэкенд, SPA-фронтенд, маршрутизация Gateway API и 67 read-only проверок.
+> Декларативный деплой и автоматизация для **Arcane Chat** поверх `arcane-cluster`: политики Vault и генерация секретов KV v2 через External Secrets Operator, прибитые Helm-чарты Bitnami (PostgreSQL, Redis, MinIO), приватный `ghcr.io`, Go-бэкенд, SPA-фронтенд, голосовые через MinIO `:8443`, маршрутизация Gateway API и 74 read-only проверки.
 
 ![Kubernetes](https://img.shields.io/badge/Kubernetes-326CE5?style=flat-square&logo=kubernetes&logoColor=white)
 ![Helm](https://img.shields.io/badge/Helm-0F1689?style=flat-square&logo=helm&logoColor=white)
@@ -67,6 +67,7 @@ kubectl config use-context homelab
 | 6. Приватный `ghcr.io` | GitHub PAT (`read:packages`), `vault/_set-ghcr.sh`, `ghcr-auth` | [06-registry](docs/06-registry.md) |
 | 7. Backend и Gateway API | `origin-config`, миграции, `api`, `ws-server`, `outbox-processor`, `HTTPRoute` | [07-backend](docs/07-backend.md) |
 | 8. Frontend (SPA) | `nginx-unprivileged`, `apps/frontend.yaml`, маршрут `/` в `HTTPRoute` | [08-frontend](docs/08-frontend.md) |
+| 9. Голосовые сообщения | MinIO `:8443` (`sectionName: alt`), CORS, политика `s3:GetObject`, офлайн SigV4 | [09-voice](docs/09-voice.md) |
 
 Инфраструктурный слой (шаги 1–5; `43` read-only проверки):
 
@@ -75,14 +76,14 @@ kubectl config use-context homelab
 ./_verify.sh
 ```
 
-Приложения — backend и frontend (шаги 7–8, после публикации образов в `ghcr.io`, настройки `vault/_set-ghcr.sh` и заполнения `HTTP_ALLOWED_ORIGINS` в `deploy.env`; `24` read-only проверки):
+Приложения — backend, frontend и голосовые (шаги 7–9, после публикации образов в `ghcr.io`, настройки `vault/_set-ghcr.sh`, заполнения `HTTP_ALLOWED_ORIGINS` в `deploy.env` и публикации `:8443` через `tailscale serve`; `31` read-only проверка):
 
 ```bash
 ./apps/_apply-all.sh
 ./apps/_verify.sh
 ```
 
-В сумме `_verify.sh` (`43`) и `apps/_verify.sh` (`24`) выполняют **67** read-only проверок и не печатают значение `HTTP_ALLOWED_ORIGINS`.
+В сумме `_verify.sh` (`43`) и `apps/_verify.sh` (`31`) выполняют **74** read-only проверки и не печатают значения `HTTP_ALLOWED_ORIGINS` и `MINIO_PUBLIC_ENDPOINT`.
 
 ## Маршрутизация
 
@@ -92,7 +93,11 @@ kubectl config use-context homelab
 - `Exact /ws` → `ws-server:8081`
 - `PathPrefix /` → `frontend:8080`
 
-Внутренний gRPC (`api:9090`) и пробы `/healthz` (`api`, `ws-server`, `frontend:8081`) наружу не публикуются.
+[apps/httproute-minio.yaml](apps/httproute-minio.yaml) привязан к `traefik/traefik-gateway` (`sectionName: alt`, `:8443`):
+
+- `PathPrefix /voices` → `minio:9000`
+
+Внутренний gRPC (`api:9090`), пробы `/healthz` (`api`, `ws-server`, `frontend:8081`), служебные пути MinIO `/minio/*` и другие бакеты наружу не публикуются.
 
 ## Бюджет памяти
 
@@ -142,14 +147,14 @@ infra/
   _apply-all.sh           # последовательная установка Postgres, Redis, MinIO
   postgres.sh             # helm upgrade --install --version 18.11.1
   redis.sh                # helm upgrade --install --version 28.1.0
-  minio.sh                # helm upgrade --install --version 17.0.21
+  minio.sh                # helm upgrade --install --version 17.0.21 + политика GetObject на voices
   values/                 # values-файлы чартов (postgres.yaml, redis.yaml, minio.yaml)
 apps/
-  _apply-all.sh           # SA, origin-config, ConfigMap'ы, миграции, backend, frontend, HTTPRoute
+  _apply-all.sh           # SA, origin-config, ConfigMap'ы, миграции, сервисы, HTTPRoute'ы
   _apply-sa.sh            # применение ServiceAccount'ов
-  _apply-origin.sh        # создание origin-config из HTTP_ALLOWED_ORIGINS в deploy.env
+  _apply-origin.sh        # создание origin-config (origin + MinIO public endpoint) из deploy.env
   _migrate.sh             # перезапуск Job migrate и ожидание Complete
-  _verify.sh              # read-only проверка ghcr-auth, миграций, подов и HTTPRoute (24 проверки)
+  _verify.sh              # read-only проверка ghcr-auth, миграций, подов, HTTPRoute и голосовых (31 проверка)
   serviceaccounts.yaml
   configmap-*.yaml
   job-migrate.yaml
@@ -158,6 +163,7 @@ apps/
   outbox-processor.yaml
   frontend.yaml
   httproute-web.yaml
+  httproute-minio.yaml
 checks/                   # одноразовые проверочные манифесты (изоляция, пробы, Reloader)
 docs/                     # пошаговая документация, decisions и troubleshooting
 ```
@@ -181,12 +187,16 @@ docs/                     # пошаговая документация, decisio
 | Приватный `ghcr.io` (`vault/_set-ghcr.sh`, `externalsecret-ghcr.yaml`) | проверено на `homelab` (`SecretSynced`, `kubernetes.io/dockerconfigjson`) |
 | Backend (`migrate`, `api`, `ws-server`, `outbox-processor`, `HTTPRoute`) | проверено на `homelab` (`sha-a401ff5`, миграция `20261217043000`; `api 9Mi`, `ws-server 5Mi`, `outbox-processor 4Mi`) |
 | Frontend (`nginx-unprivileged`, `/` в `HTTPRoute`) | проверено на `homelab` (`sha-514631b`, `apps/_verify.sh`: `24/24`, `0 fail, 0 warn`; `frontend 4Mi`) |
-| Итого проверок | `67/67` read-only проверок (`43` infra + `24` apps) |
-| Голосовые сообщения (`MinIO :8443`, `sectionName: alt`) | следующий этап |
+| Итого проверок | `67/67` read-only проверок подтверждены на `homelab` (`74` всего после выкатки голосовых) |
+| Голосовые сообщения (`MinIO :8443`, `sectionName: alt`) | подготовлено (`sha-1d3f706` / `sha-294dba3`, ждёт `:8443` `tailscale serve` и выкатки) |
 
 ## Дальше
 
-- Подключить голосовые сообщения через MinIO (`sectionName: alt`, `:8443`, CORS и публичный endpoint подписи presigned `PUT` в backend).
+- Регулярный `CronJob` бэкапа PostgreSQL → MinIO (`pg_dump` в отдельный бакет `backups`, не попадающий под маршрут `/voices`).
+- Rate limiting на `/v1/auth/register` и `/v1/auth/login` (middleware Traefik и/или лимитер в backend).
+- Периодическая очистка `processed`-строк в таблице `outbox` (и `LISTEN/NOTIFY` в `arcane-chat-backend`).
+- Лёгкий observability (`/metrics`, `pprof` и компактное хранилище метрик в рамках бюджета RAM воркера).
+- Опционально: публичный вход с переводом чтения голосовых на presigned `GET` (`arcane-chat-contracts v0.3.0`).
 
 ## Лицензия
 

@@ -11,11 +11,14 @@ Workflow `.github/workflows/images.yml` в `arcane-chat-frontend` собирае
 multi-stage образ `ghcr.io/d1sordxr/arcane-chat-frontend` под `linux/amd64` с
 тегами `sha-<7>`, semver и `latest`:
 
-- Стадия `build` (`node:22-alpine`): `npm ci`, затем `npm run build` с пустыми
-  `VITE_API_URL=""`, `VITE_WS_URL=""`, `VITE_MEDIA_BASE_URL=""`.
+- Стадия `build` (`node:22-alpine`): `npm ci`, затем `npm run build` с
+  `VITE_API_URL=""`, `VITE_WS_URL=""`, `VITE_MEDIA_BASE_URL=":8443/voices"`.
   - Пустой `VITE_API_URL` переключает REST-клиент на относительные запросы
     `/v1/...`.
   - Пустой `VITE_WS_URL` заставляет WS-клиент брать `wss://<window.location.host>/ws`.
+  - `VITE_MEDIA_BASE_URL=":8443/voices"` в рантайме разворачивается в
+    `${window.location.protocol}//${window.location.hostname}:8443/voices`
+    (подробнее — [09-voice](09-voice.md)).
   - Имя tailnet в образ не впекается.
 - Финальная стадия (`nginxinc/nginx-unprivileged:1.28-alpine`, `USER 101:101`):
   `nginx` запускается напрямую через `ENTRYPOINT ["nginx", "-g", "daemon off;"]`

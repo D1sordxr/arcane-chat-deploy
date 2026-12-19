@@ -75,3 +75,22 @@ PostgreSQL и MinIO хранят единственную копию данны�
 базовые секреты, Postgres, Redis, MinIO), чтобы его можно было прогонять с
 `0 fail` ещё до создания GHCR-токена и выкатки приложений. Слой приложений и
 `ghcr-auth` проверяется отдельно через `./apps/_verify.sh`.
+
+## Голосовые через `:8443`, офлайн-подпись и `s3:GetObject`-only
+
+- **Офлайн SigV4 с явным `MINIO_REGION`:** `api` держит два клиента MinIO —
+  внутренний (`minio:9000`) для health-check и `minioSigner` с
+  `MINIO_PUBLIC_ENDPOINT` (`<host>:8443`) и явным `Region: us-east-1`. Без
+  явного `Region` библиотека `minio-go` при вызове `PresignedPutObject` пытается
+  выполнить `GET /voices?location=` к внешнему адресу, которого нет в CoreDNS
+  кластера.
+- **Вывод `:8443` из `HTTP_ALLOWED_ORIGINS` и `VITE_MEDIA_BASE_URL=":8443/voices"`:**
+  позволяет не дублировать tailnet-хост в `deploy.env` и не впекать его в образ
+  фронтенда.
+- **Ограничение поверхности на двух уровнях:** `httproute-minio.yaml` проксирует
+  только `PathPrefix /voices` (блокируя `/minio/v2/metrics/*`, `/minio/health/*`
+  и будущие бакеты вроде `backups` на Traefik), а политика бакета в MinIO выдаёт
+  анонимно только `s3:GetObject` на `voices/*` (запрещая `s3:ListBucket`).
+  Это закрывает чтение голосовых внутри tailnet без изменения контракта
+  `arcane-chat-contracts v0.2.0`; для публичного интернета потребуется
+  presigned `GET` (`v0.3.0`).

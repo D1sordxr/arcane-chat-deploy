@@ -1,5 +1,8 @@
 fullnameOverride: minio
 
+commonAnnotations:
+  configmap.reloader.stakater.com/reload: "origin-config"
+
 global:
   security:
     allowInsecureImages: true
@@ -17,6 +20,12 @@ updateStrategy:
 extraEnvVars:
   - name: GOMEMLIMIT
     value: 300MiB
+  - name: MINIO_API_CORS_ALLOW_ORIGIN
+    valueFrom:
+      configMapKeyRef:
+        name: origin-config
+        key: HTTP_ALLOWED_ORIGINS
+        optional: true
 
 console:
   enabled: false

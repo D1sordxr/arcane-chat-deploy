@@ -48,6 +48,23 @@ case "$origin_val" in
         ;;
 esac
 
+minio_endpoint=$(k get configmap origin-config -n "$NS" -o jsonpath='{.data.MINIO_PUBLIC_ENDPOINT}' 2>/dev/null || true)
+case "$minio_endpoint" in
+    ""|*"<"*|*">"*)
+        fail "configmap/origin-config MINIO_PUBLIC_ENDPOINT is empty or placeholder"
+        ;;
+    *)
+        ok "configmap/origin-config MINIO_PUBLIC_ENDPOINT is set"
+        ;;
+esac
+
+minio_ssl=$(k get configmap origin-config -n "$NS" -o jsonpath='{.data.MINIO_PUBLIC_USE_SSL}' 2>/dev/null || true)
+if [ "$minio_ssl" = "true" ] || [ "$minio_ssl" = "false" ]; then
+    ok "configmap/origin-config MINIO_PUBLIC_USE_SSL=$minio_ssl"
+else
+    fail "configmap/origin-config MINIO_PUBLIC_USE_SSL=${minio_ssl:-missing}"
+fi
+
 pg_chat_query() {
     local sql=$1
     local pass quoted_pass quoted_sql
@@ -97,18 +114,20 @@ else
     ok "frontend health port 8081 not exposed"
 fi
 
-route_accepted=$(k get httproute arcane-chat-web -n "$NS" -o jsonpath='{.status.parents[0].conditions[?(@.type=="Accepted")].status}' 2>/dev/null || true)
-route_resolved=$(k get httproute arcane-chat-web -n "$NS" -o jsonpath='{.status.parents[0].conditions[?(@.type=="ResolvedRefs")].status}' 2>/dev/null || true)
-if [ "$route_accepted" = "True" ]; then
-    ok "httproute/arcane-chat-web Accepted"
-else
-    fail "httproute/arcane-chat-web Accepted=${route_accepted:-missing}"
-fi
-if [ "$route_resolved" = "True" ]; then
-    ok "httproute/arcane-chat-web ResolvedRefs"
-else
-    fail "httproute/arcane-chat-web ResolvedRefs=${route_resolved:-missing}"
-fi
+for route in arcane-chat-web arcane-chat-minio; do
+    route_accepted=$(k get httproute "$route" -n "$NS" -o jsonpath='{.status.parents[0].conditions[?(@.type=="Accepted")].status}' 2>/dev/null || true)
+    route_resolved=$(k get httproute "$route" -n "$NS" -o jsonpath='{.status.parents[0].conditions[?(@.type=="ResolvedRefs")].status}' 2>/dev/null || true)
+    if [ "$route_accepted" = "True" ]; then
+        ok "httproute/$route Accepted"
+    else
+        fail "httproute/$route Accepted=${route_accepted:-missing}"
+    fi
+    if [ "$route_resolved" = "True" ]; then
+        ok "httproute/$route ResolvedRefs"
+    else
+        fail "httproute/$route ResolvedRefs=${route_resolved:-missing}"
+    fi
+done
 
 first_origin=${origin_val%%,*}
 first_origin=${first_origin%/}
@@ -133,6 +152,39 @@ if command -v curl >/dev/null 2>&1 && [[ "$first_origin" == https://* && "$first
         ok "gateway GET /healthz -> 404 (not exposed)"
     else
         warn "gateway GET /healthz -> $code_health, expected 404"
+    fi
+    if [ -n "$minio_endpoint" ] && [[ "$minio_endpoint" != *"<"* && "$minio_endpoint" != *">"* ]]; then
+        minio_scheme="https"
+        if [ "$minio_ssl" = "false" ]; then
+            minio_scheme="http"
+        fi
+        minio_url="${minio_scheme}://${minio_endpoint}"
+        code_list=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 5 "${minio_url}/voices" 2>/dev/null || true)
+        code_list=${code_list:-000}
+        if [ "$code_list" = "403" ]; then
+            ok "minio alt GET /voices -> 403 (listing blocked)"
+        else
+            fail "minio alt GET /voices -> $code_list, expected 403"
+        fi
+        code_minio_health=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 5 "${minio_url}/minio/health/live" 2>/dev/null || true)
+        code_minio_health=${code_minio_health:-000}
+        if [ "$code_minio_health" = "404" ]; then
+            ok "minio alt GET /minio/health/live -> 404 (not exposed)"
+        else
+            fail "minio alt GET /minio/health/live -> $code_minio_health, expected 404"
+        fi
+        cors_headers=$(curl -sS -D - -o /dev/null --max-time 5 -X OPTIONS \
+            -H "Origin: ${first_origin}" \
+            -H "Access-Control-Request-Method: PUT" \
+            -H "Access-Control-Request-Headers: content-type" \
+            "${minio_url}/voices/cors-probe" 2>/dev/null | tr -d '\r' || true)
+        cors_status=$(printf '%s\n' "$cors_headers" | awk 'NR==1 {print $2}')
+        cors_origin=$(printf '%s\n' "$cors_headers" | awk 'tolower($1)=="access-control-allow-origin:" {print $2; exit}')
+        if { [ "$cors_status" = "200" ] || [ "$cors_status" = "204" ]; } && [ "$cors_origin" = "$first_origin" ]; then
+            ok "minio alt OPTIONS PUT CORS preflight -> $cors_status"
+        else
+            fail "minio alt OPTIONS PUT CORS preflight failed (status=${cors_status:-000})"
+        fi
     fi
 else
     warn "skipping external HTTPS check (curl missing or origin not https)"

@@ -2,7 +2,7 @@
 
 English · [Русский](README.ru.md)
 
-> Declarative Kubernetes deployment and automation for Arcane Chat on top of `arcane-cluster`: Vault policies and seeded KV v2 secrets via External Secrets Operator, pinned Bitnami Helm charts (PostgreSQL, Redis, MinIO), private `ghcr.io` pulls, Go backend workloads, SPA frontend, Gateway API routing, and 67 read-only verification checks.
+> Declarative Kubernetes deployment and automation for Arcane Chat on top of `arcane-cluster`: Vault policies and seeded KV v2 secrets via External Secrets Operator, pinned Bitnami Helm charts (PostgreSQL, Redis, MinIO), private `ghcr.io` pulls, Go backend workloads, SPA frontend, voice messages over MinIO `:8443`, Gateway API routing, and 74 read-only verification checks.
 
 ![Kubernetes](https://img.shields.io/badge/Kubernetes-326CE5?style=flat-square&logo=kubernetes&logoColor=white)
 ![Helm](https://img.shields.io/badge/Helm-0F1689?style=flat-square&logo=helm&logoColor=white)
@@ -67,6 +67,7 @@ kubectl config use-context homelab
 | 6. Private `ghcr.io` | GitHub PAT (`read:packages`), `vault/_set-ghcr.sh`, `ghcr-auth` | [06-registry](docs/06-registry.md) |
 | 7. Backend & Gateway API | `origin-config`, migrations, `api`, `ws-server`, `outbox-processor`, `HTTPRoute` | [07-backend](docs/07-backend.md) |
 | 8. Frontend (SPA) | `nginx-unprivileged`, `apps/frontend.yaml`, `/` route in `HTTPRoute` | [08-frontend](docs/08-frontend.md) |
+| 9. Voice messages | MinIO `:8443` (`sectionName: alt`), CORS, `s3:GetObject` policy, offline SigV4 | [09-voice](docs/09-voice.md) |
 
 Infrastructure layer (steps 1–5; `43` read-only checks):
 
@@ -75,14 +76,14 @@ Infrastructure layer (steps 1–5; `43` read-only checks):
 ./_verify.sh
 ```
 
-Applications — backend and frontend (steps 7–8, after pushing images to `ghcr.io`, running `vault/_set-ghcr.sh`, and setting `HTTP_ALLOWED_ORIGINS` in `deploy.env`; `24` read-only checks):
+Applications — backend, frontend, and voice (steps 7–9, after pushing images to `ghcr.io`, running `vault/_set-ghcr.sh`, setting `HTTP_ALLOWED_ORIGINS` in `deploy.env`, and exposing `:8443` via `tailscale serve`; `31` read-only checks):
 
 ```bash
 ./apps/_apply-all.sh
 ./apps/_verify.sh
 ```
 
-Together, `_verify.sh` (`43`) and `apps/_verify.sh` (`24`) run **67** read-only checks without printing `HTTP_ALLOWED_ORIGINS`.
+Together, `_verify.sh` (`43`) and `apps/_verify.sh` (`31`) run **74** read-only checks without printing `HTTP_ALLOWED_ORIGINS` or `MINIO_PUBLIC_ENDPOINT`.
 
 ## Routing
 
@@ -92,7 +93,11 @@ Together, `_verify.sh` (`43`) and `apps/_verify.sh` (`24`) run **67** read-only 
 - `Exact /ws` → `ws-server:8081`
 - `PathPrefix /` → `frontend:8080`
 
-Internal gRPC (`api:9090`) and `/healthz` probes (`api`, `ws-server`, `frontend:8081`) are not exposed externally.
+[apps/httproute-minio.yaml](apps/httproute-minio.yaml) attaches to `traefik/traefik-gateway` (`sectionName: alt`, `:8443`):
+
+- `PathPrefix /voices` → `minio:9000`
+
+Internal gRPC (`api:9090`), `/healthz` probes (`api`, `ws-server`, `frontend:8081`), MinIO `/minio/*` health/metrics endpoints, and non-`voices` buckets are not exposed externally.
 
 ## Memory budget
 
@@ -142,14 +147,14 @@ infra/
   _apply-all.sh           # installs Postgres, Redis, MinIO in order
   postgres.sh             # helm upgrade --install --version 18.11.1
   redis.sh                # helm upgrade --install --version 28.1.0
-  minio.sh                # helm upgrade --install --version 17.0.21
+  minio.sh                # helm upgrade --install --version 17.0.21 + voices GetObject policy
   values/                 # pinned chart values (postgres.yaml, redis.yaml, minio.yaml)
 apps/
-  _apply-all.sh           # SA, origin-config, ConfigMaps, migrations, backend, frontend, HTTPRoute
+  _apply-all.sh           # SA, origin-config, ConfigMaps, migrations, workloads, HTTPRoutes
   _apply-sa.sh            # applies ServiceAccounts
-  _apply-origin.sh        # creates origin-config from HTTP_ALLOWED_ORIGINS in deploy.env
+  _apply-origin.sh        # creates origin-config (origin + MinIO public endpoint) from deploy.env
   _migrate.sh             # recreates Job migrate and waits for Complete
-  _verify.sh              # read-only ghcr-auth, migrations, pods, and HTTPRoute checks (24 checks)
+  _verify.sh              # read-only ghcr-auth, migrations, pods, HTTPRoute, and voice checks (31 checks)
   serviceaccounts.yaml
   configmap-*.yaml
   job-migrate.yaml
@@ -158,6 +163,7 @@ apps/
   outbox-processor.yaml
   frontend.yaml
   httproute-web.yaml
+  httproute-minio.yaml
 checks/                   # one-off verification manifests (isolation, probes, Reloader)
 docs/                     # step-by-step guides, decisions, troubleshooting (Russian)
 ```
@@ -181,12 +187,16 @@ docs/                     # step-by-step guides, decisions, troubleshooting (Rus
 | Private `ghcr.io` (`vault/_set-ghcr.sh`, `externalsecret-ghcr.yaml`) | verified on `homelab` (`SecretSynced`, `kubernetes.io/dockerconfigjson`) |
 | Backend (`migrate`, `api`, `ws-server`, `outbox-processor`, `HTTPRoute`) | verified on `homelab` (`sha-a401ff5`, migration `20261217043000`; `api 9Mi`, `ws-server 5Mi`, `outbox-processor 4Mi`) |
 | Frontend (`nginx-unprivileged`, `/` in `HTTPRoute`) | verified on `homelab` (`sha-514631b`, `apps/_verify.sh`: `24/24`, `0 fail, 0 warn`; `frontend 4Mi`) |
-| Total verification | `67/67` read-only checks passing (`43` infra + `24` apps) |
-| Voice messages (`MinIO :8443`, `sectionName: alt`) | next stage |
+| Total verification | `67/67` read-only checks verified on `homelab` (`74` checks total after voice rollout) |
+| Voice messages (`MinIO :8443`, `sectionName: alt`) | configured (`sha-1d3f706` / `sha-294dba3`, awaiting `:8443` `tailscale serve` & rollout) |
 
 ## Next
 
-- Wire up voice messages through MinIO (`sectionName: alt`, `:8443`, CORS, and a public presigned `PUT` endpoint in the backend).
+- Scheduled PostgreSQL → MinIO backup `CronJob` (`pg_dump` into a dedicated `backups` bucket, isolated from the `/voices` route).
+- Rate limiting on `/v1/auth/register` and `/v1/auth/login` (Traefik middleware and/or backend limiter).
+- Periodic cleanup of `processed` rows in `outbox` (plus `LISTEN/NOTIFY` in `arcane-chat-backend`).
+- Lightweight observability (`/metrics`, `pprof`, and a low-RAM metrics store fitting the worker budget).
+- Optional public edge with presigned `GET` for voice downloads (`arcane-chat-contracts v0.3.0`).
 
 ## License
 

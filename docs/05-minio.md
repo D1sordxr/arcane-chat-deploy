@@ -18,7 +18,15 @@
 - `updateStrategy.type: Recreate` — гарантирует, что при обновлении старый под
   освободит `ReadWriteOnce`-том и `.minio.sys` до старта нового.
 - `extraEnvVars`: `GOMEMLIMIT=300MiB` — мягкий порог сборки мусора Go ниже
-  жёсткого `limits.memory: 384Mi`.
+  жёсткого `limits.memory: 384Mi`, и `MINIO_API_CORS_ALLOW_ORIGIN` из
+  `ConfigMap` `origin-config` (`HTTP_ALLOWED_ORIGINS`, `optional: true`, чтобы
+  инфра поднималась до выкатки приложений).
+- `commonAnnotations`: `configmap.reloader.stakater.com/reload: "origin-config"` —
+  Reloader перезапустит MinIO при создании или изменении `origin-config`.
+- Политика бакета `voices`: `infra/minio.sh` после `rollout status` применяет
+  через `mc anonymous set-json` (с передачей учётных данных по stdin) правило,
+  разрешающее **только** `s3:GetObject` на `arn:aws:s3:::voices/*` (без
+  `s3:ListBucket`; подробнее — [09-voice](09-voice.md)).
 - `console.enabled: false` — веб-консоль (порт `9001`) отключена ради экономии
   RAM. Digest `bitnamilegacy/minio-object-browser` сохранён в values на случай
   временного включения.

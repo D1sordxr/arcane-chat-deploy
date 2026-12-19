@@ -45,8 +45,9 @@ upgrade, даже на same-origin, и без совпадения сервер 
 5. `apps/_migrate.sh` — пересоздаёт `Job` `migrate` (объект `Job` неизменяем),
    ждёт `Complete` и печатает логи `goose`.
 6. Применение `api.yaml`, `ws-server.yaml`, `outbox-processor.yaml`,
-   `frontend.yaml`, `httproute-web.yaml` и ожидание `rollout status` (подробнее
-   про фронтенд — [08-frontend](08-frontend.md)).
+   `frontend.yaml`, `httproute-web.yaml`, `httproute-minio.yaml` и ожидание
+   `rollout status` (подробнее про фронтенд и голосовые —
+   [08-frontend](08-frontend.md), [09-voice](09-voice.md)).
 
 ## Особенности подов
 

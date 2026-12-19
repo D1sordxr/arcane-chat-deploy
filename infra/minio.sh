@@ -16,3 +16,20 @@ helm upgrade --install minio bitnami/minio \
     -f values/minio.yaml
 
 kubectl --context "$KUBE_CONTEXT" rollout status deployment/minio -n arcane-chat --timeout=300s
+
+user=$(kubectl --context "$KUBE_CONTEXT" get secret minio-auth -n arcane-chat -o jsonpath='{.data.root-user}' | base64 -d)
+pass=$(kubectl --context "$KUBE_CONTEXT" get secret minio-auth -n arcane-chat -o jsonpath='{.data.root-password}' | base64 -d)
+mc_url="http://${user}:${pass}@127.0.0.1:9000"
+quoted_host="'${mc_url//\'/\'\\\'\'}'"
+
+{
+    printf 'set -eu\n'
+    printf 'export HOME=/tmp\n'
+    printf 'export MC_HOST_local=%s\n' "$quoted_host"
+    printf 'trap "rm -f /tmp/voices-policy.json" EXIT\n'
+    printf "cat >/tmp/voices-policy.json <<'JSON'\n"
+    printf '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"AWS":["*"]},"Action":["s3:GetObject"],"Resource":["arn:aws:s3:::voices/*"]}]}\n'
+    printf 'JSON\n'
+    printf 'mc anonymous set-json /tmp/voices-policy.json local/voices >/dev/null\n'
+    printf 'echo "minio: voices GetObject policy applied"\n'
+} | kubectl --context "$KUBE_CONTEXT" exec -i -n arcane-chat deploy/minio -- sh
