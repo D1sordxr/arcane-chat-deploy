@@ -25,6 +25,7 @@
 - `bash`
 - `kubectl`
 - `helm`
+- `curl` (опционально — для внешних HTTPS-проверок в `apps/_verify.sh`)
 - `base64`, `grep`, `printf` (стандартный набор coreutils)
 
 ## Локальная конфигурация

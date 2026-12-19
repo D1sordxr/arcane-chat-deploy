@@ -144,7 +144,7 @@ if [ -n "$top_out" ]; then
         info "pod usage: $line"
     done <<< "$top_out"
 else
-    warn "metrics-server did not return backend pod metrics"
+    warn "metrics-server did not return application pod metrics"
 fi
 
 printf '\nSummary: %d ok, %d fail, %d warn\n' "$passed" "$fails" "$warns"

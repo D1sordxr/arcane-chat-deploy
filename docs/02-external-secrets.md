@@ -9,9 +9,11 @@
     ./secrets/_apply.sh
 
 Порядок важен: сначала применяются все `secretstore-*.yaml`, затем
-`externalsecret-*.yaml`, после чего скрипт ждёт `condition=Ready` у всех 7
+`externalsecret-*.yaml`, после чего скрипт ждёт `condition=Ready` у 7 базовых
 `ExternalSecret` (иначе при полном `_apply-all.sh` Helm-чарты могут стартовать
-раньше, чем появятся `postgres-auth`, `redis-auth`, `minio-auth`).
+раньше, чем появятся `postgres-auth`, `redis-auth`, `minio-auth`). Восьмой
+`ExternalSecret` (`ghcr`) проверяется отдельно с мягким таймаутом 15s, так как
+токен GHCR добавляется позже (шаг 6).
 
 ## Что создаётся
 

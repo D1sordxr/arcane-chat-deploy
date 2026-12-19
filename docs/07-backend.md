@@ -45,7 +45,8 @@ upgrade, даже на same-origin, и без совпадения сервер 
 5. `apps/_migrate.sh` — пересоздаёт `Job` `migrate` (объект `Job` неизменяем),
    ждёт `Complete` и печатает логи `goose`.
 6. Применение `api.yaml`, `ws-server.yaml`, `outbox-processor.yaml`,
-   `httproute-web.yaml` и ожидание `rollout status`.
+   `frontend.yaml`, `httproute-web.yaml` и ожидание `rollout status` (подробнее
+   про фронтенд — [08-frontend](08-frontend.md)).
 
 ## Особенности подов
 
@@ -70,6 +71,7 @@ upgrade, даже на same-origin, и без совпадения сервер 
 
 - `PathPrefix /v1` → `api:8080`
 - `Exact /ws` → `ws-server:8081`
+- `PathPrefix /` → `frontend:8080` (подробнее — [08-frontend](08-frontend.md))
 
 Эндпоинт `/healthz` и внутренний gRPC-порт `api:9090` наружу не публикуются.
 
@@ -84,6 +86,6 @@ upgrade, даже на same-origin, и без совпадения сервер 
 - наличие всех 6 `ConfigMap` (включая заполненный `origin-config`);
 - таблицу `goose_db_version` от имени пользователя `chat` (подтверждает и накат
   миграций, и работу `ALTER DEFAULT PRIVILEGES`);
-- готовность `api`, `ws-server`, `outbox-processor` и порты `Service`;
+- готовность `api`, `ws-server`, `outbox-processor`, `frontend` и порты `Service` (плюс отсутствие `8081` в `Service/frontend`);
 - `HTTPRoute` `Accepted=True` и `ResolvedRefs=True`;
-- внешний HTTPS-запрос: `GET /v1/auth/me` → `401`, `GET /healthz` → `404`.
+- внешний HTTPS-запрос: `GET /` → `200`, `GET /v1/auth/me` → `401`, `GET /healthz` → `404`.

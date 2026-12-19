@@ -53,7 +53,7 @@ PostgreSQL и MinIO хранят единственную копию данны�
 
 ## Приватный `ghcr.io` и `imagePullSecret` через `arcane-chat-infra`
 
-Хотя исходники `arcane-chat-backend` открыты, пакеты `ghcr.io` оставлены
+Хотя исходники `arcane-chat-backend` и `arcane-chat-frontend` открыты, пакеты `ghcr.io` оставлены
 приватными, чтобы отработать и закрепить стандартную продакшн-схему с
 `imagePullSecret` (`kubernetes.io/dockerconfigjson` через Vault + ESO). Путь
 `secret/data/arcane-chat/ghcr` выдан роли `arcane-chat-infra`, а не сервисам:

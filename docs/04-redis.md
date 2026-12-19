@@ -5,7 +5,7 @@
 
 ## Зачем нужен Redis
 
-В `arcane-chat-backend` Kafka заменена на **Redis Streams**: `outbox-processor`
+В `arcane-chat-backend` для доставки событий используется **Redis Streams**: `outbox-processor`
 пишет события из таблицы outbox (`XADD` с `MAXLEN ~ 10000`), а каждая реплика
 `ws-server` читает поток целиком для fan-out подключённым клиентам. `api` с
 Redis не работает.
