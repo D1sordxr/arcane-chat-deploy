@@ -54,6 +54,9 @@ path "secret/data/arcane-chat/redis" {
 path "secret/data/arcane-chat/minio" {
   capabilities = ["read"]
 }
+path "secret/data/arcane-chat/ghcr" {
+  capabilities = ["read"]
+}
 POLICY
 
 vault policy write arcane-chat-migrate - >/dev/null <<'POLICY'

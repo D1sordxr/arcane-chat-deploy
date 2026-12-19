@@ -22,4 +22,8 @@ kubectl --context "$KUBE_CONTEXT" wait --for=condition=Ready \
     externalsecret/minio \
     -n arcane-chat --timeout=120s
 
+if ! kubectl --context "$KUBE_CONTEXT" wait --for=condition=Ready externalsecret/ghcr -n arcane-chat --timeout=15s >/dev/null 2>&1; then
+    echo "note: externalsecret/ghcr is not Ready yet; run ./vault/_set-ghcr.sh after setting up your GHCR read:packages token"
+fi
+
 kubectl --context "$KUBE_CONTEXT" get secretstore,externalsecret -n arcane-chat
