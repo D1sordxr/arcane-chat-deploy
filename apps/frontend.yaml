@@ -30,7 +30,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: frontend
-          image: ghcr.io/d1sordxr/arcane-chat-frontend:sha-85f8fc6
+          image: ghcr.io/d1sordxr/arcane-chat-frontend:sha-514631b
           imagePullPolicy: IfNotPresent
           ports:
             - name: http

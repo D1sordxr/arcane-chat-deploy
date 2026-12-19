@@ -165,12 +165,12 @@ Backend (после публикации образов в `ghcr.io`, настр
 | PostgreSQL `18.11.1`, Redis `28.1.0`, MinIO `17.0.21` | проверено на `homelab` (`_verify.sh`: `43 ok, 0 fail, 0 warn`; `62Mi` / `6Mi` / `74Mi`) |
 | Приватный `ghcr.io` (`vault/_set-ghcr.sh`, `externalsecret-ghcr.yaml`) | проверено на `homelab` (`SecretSynced`, `kubernetes.io/dockerconfigjson`) |
 | Backend (`migrate`, `api`, `ws-server`, `outbox-processor`, `HTTPRoute`) | проверено на `homelab` (`sha-a401ff5`, миграция `20261217043000`, `apps/_verify.sh`: `20 ok, 0 fail, 0 warn`; `api 5Mi`, `ws-server 2Mi`) |
-| Frontend (`nginx-unprivileged`, `/` в `HTTPRoute`) | добавлено, ожидает сборки образа `sha-85f8fc6` и запуска `apps/_apply-all.sh` |
+| Frontend (`nginx-unprivileged`, `/` в `HTTPRoute`) | добавлено, ожидает сборки образа `sha-514631b` и запуска `apps/_apply-all.sh` |
 | Голосовые сообщения (`MinIO :8443`, `sectionName: alt`) | следующий этап |
 
 ## Дальше
 
-- Запушить `arcane-chat-frontend` для сборки образа `sha-85f8fc6` и выкатить
+- Запушить `arcane-chat-frontend` для сборки образа `sha-514631b` и выкатить
   (`apps/_apply-all.sh`, затем `apps/_verify.sh`).
 - Подключить голосовые сообщения через MinIO (`sectionName: alt`, `:8443`, CORS
   и публичный endpoint подписи presigned PUT в backend).
