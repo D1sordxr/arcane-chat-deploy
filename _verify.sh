@@ -208,7 +208,7 @@ if [ -n "$minio_user" ] && [ -n "$minio_pass" ]; then
             printf 'set -eu\n'
             printf 'export HOME=/tmp\n'
             printf 'export MC_HOST_local=%s\n' "$quoted_minio_host"
-            printf 'mc stat local/backups >/dev/null\n'
+            printf 'mc ls local/backups >/dev/null\n'
             printf 'mc anonymous get local/backups\n'
         } | k exec -i -n "$NS" deploy/minio -- sh 2>/dev/null || true
     )

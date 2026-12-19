@@ -190,16 +190,14 @@ docs/                     # step-by-step guides, decisions, troubleshooting (Rus
 | ESO (`SecretStore`, `ExternalSecret`, isolation test) | verified on `homelab` (`5/5` Ready, `7/7` infra `SecretSynced` + `ghcr` = `8/8`, `isolation-test` → `SecretSyncedError`) |
 | PostgreSQL `18.11.1`, Redis `28.1.0`, MinIO `17.0.21` | verified on `homelab` (`_verify.sh`: `43/43`, `0 fail, 0 warn`; `62Mi` / `6Mi` / `74Mi`) |
 | Private `ghcr.io` (`vault/_set-ghcr.sh`, `externalsecret-ghcr.yaml`) | verified on `homelab` (`SecretSynced`, `kubernetes.io/dockerconfigjson`) |
-| Backend (`migrate`, `api`, `ws-server`, `outbox-processor`, `HTTPRoute`) | verified on `homelab` (`sha-1d3f706`, migration `20261217043000`; `api 7Mi`, `ws-server 3Mi`) |
-| Frontend (`nginx-unprivileged`, `/` in `HTTPRoute`) | verified on `homelab` (`sha-294dba3`, `apps/_verify.sh`: `31/31`, `0 fail, 0 warn`) |
+| Backend (`migrate`, `api`, `ws-server`, `outbox-processor`, `HTTPRoute`) | verified on `homelab` (`sha-1d3f706`; `sha-330346f` with auth rate limit, `LISTEN/NOTIFY`, and outbox cleanup awaiting image build & rollout) |
+| Frontend (`nginx-unprivileged`, `/` in `HTTPRoute`) | verified on `homelab` (`sha-294dba3`, `apps/_verify.sh`: `32/32`, `0 fail, 0 warn`) |
 | Voice messages (`MinIO :8443`, `sectionName: alt`, `PathPrefix /voices`) | verified on `homelab` (`GET /voices -> 403`, `OPTIONS PUT -> 204`, browser upload/playback tested) |
-| PostgreSQL → MinIO backup `CronJob` | configured (awaiting rollout & `./infra/_backup-now.sh` run on `homelab`) |
-| Total verification | `74/74` read-only checks verified on `homelab` (`77` checks total after backup rollout) |
+| PostgreSQL → MinIO backup `CronJob` | verified on `homelab` (`./infra/_backup-now.sh` dumped & uploaded `31 KiB`, `GET :8443/backups -> 404`) |
+| Total verification | `76/77` verified (`_verify.sh` bucket check fixed to `mc ls`, awaiting re-run) |
 
 ## Next
 
-- Rate limiting on `/v1/auth/register` and `/v1/auth/login` (backend limiter and/or Traefik middleware).
-- Periodic cleanup of `processed` rows in `outbox` and `LISTEN/NOTIFY` in `arcane-chat-backend`.
 - Lightweight observability (`/metrics`, `pprof`, and a low-RAM metrics store fitting the worker budget).
 - Optional public edge with presigned `GET` for voice downloads (`arcane-chat-contracts v0.3.0`).
 

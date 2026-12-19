@@ -105,3 +105,19 @@ PostgreSQL и MinIO хранят единственную копию данны�
   слепого server-side ILM старые дампы удаляются только после того, как свежий
   дамп прошёл `pg_restore --list`, загрузился и подтвердился через `mc stat`.
   Если кластер выключен на пару недель, последний рабочий бэкап не протухнет.
+
+## Rate limiting в `api`, `LISTEN/NOTIFY` и очистка `outbox`
+
+- **Per-IP token bucket в HTTP gateway `api`:** защищает `POST /v1/auth/login`
+  и `POST /v1/auth/register` независимо от типа ingress/proxy, работает без
+  дополнительных CRD Traefik, ограничен по памяти (`10000` ключей) и возвращает
+  стандартный JSON + `Retry-After` с сохранённым `Access-Control-Allow-Origin`.
+- **Транзакционный `pg_notify` + `LISTEN` с `10s` fallback:** `OutboxStore.Save`
+  делает `INSERT` и `SELECT pg_notify('outbox_events', '')` одним CTE-запросом —
+  уведомление уходит строго после `COMMIT` и без лишнего round-trip. Выделенное
+  соединение `OutboxListener` автоматически переподключается при обрыве, а
+  редкий тикер (`10s`) страхует доставку и бережёт HDD.
+- **Батчевая очистка `processed`-строк:** отдельный компонент `outbox.Cleaner`
+  удаляет обработанные записи старше `24h` порциями по `1000` по частичному
+  индексу `idx_outbox_processed_updated_at`, не создавая долгих блокировок и
+  всплесков WAL.

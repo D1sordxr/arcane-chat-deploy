@@ -59,11 +59,22 @@ upgrade, даже на same-origin, и без совпадения сервер 
 - На всех трёх `Deployment` включён `reloader.stakater.com/auto: "true"`.
 - У `api` и `ws-server` настроены `startupProbe`, `readinessProbe` и
   `livenessProbe` на `GET /healthz`.
+- На `api` включён in-memory per-IP rate limiter (token bucket) на
+  `POST /v1/auth/login` и `POST /v1/auth/register` (`AUTH_RATE_LIMIT_REQUESTS=10`,
+  `AUTH_RATE_LIMIT_WINDOW=1m`, `AUTH_RATE_LIMIT_TRUST_PROXY=true`). При превышении
+  возвращается `429 Too Many Requests` с `Retry-After` и CORS/request-id
+  заголовками; размер таблицы клиентов ограничен сверху (`10000`), чтобы
+  подмена заголовков не раздувала память пода.
 - У `outbox-processor` нет HTTP/gRPC-сервера, а образ собран `FROM scratch`
   (без shell), поэтому probes у него отсутствуют до добавления health-эндпоинта
   в коде. Стратегия обновления — `Recreate`, чтобы при выкатке два процесса не
-  конкурировали за чтение outbox-таблицы. Интервал опроса увеличен до `500ms`
-  (вместо дефолтных `200ms`), чтобы беречь HDD 5400 RPM.
+  конкурировали за чтение outbox-таблицы. Доставка событий разбуживается через
+  PostgreSQL `LISTEN/NOTIFY` (`pg_notify('outbox_events', '')` внутри транзакции
+  `OutboxStore.Save`), поэтому `OUTBOX_POLL_INTERVAL` увеличен до `10s` как
+  страховочный fallback — это почти убирает фоновые запросы к HDD 5400 RPM в
+  простое и снижает задержку доставки до миллисекунд. Раз в час
+  (`OUTBOX_CLEANUP_INTERVAL=1h`) батчами по `1000` удаляются `processed`-строки
+  старше `OUTBOX_CLEANUP_RETENTION=24h`.
 
 ## Внешний вход (`HTTPRoute`)
 

@@ -190,16 +190,14 @@ docs/                     # пошаговая документация, decisio
 | ESO (`SecretStore`, `ExternalSecret`, тест изоляции) | проверено на `homelab` (`5/5` Ready, `7/7` infra `SecretSynced` + `ghcr` = `8/8`, `isolation-test` → `SecretSyncedError`) |
 | PostgreSQL `18.11.1`, Redis `28.1.0`, MinIO `17.0.21` | проверено на `homelab` (`_verify.sh`: `43/43`, `0 fail, 0 warn`; `62Mi` / `6Mi` / `74Mi`) |
 | Приватный `ghcr.io` (`vault/_set-ghcr.sh`, `externalsecret-ghcr.yaml`) | проверено на `homelab` (`SecretSynced`, `kubernetes.io/dockerconfigjson`) |
-| Backend (`migrate`, `api`, `ws-server`, `outbox-processor`, `HTTPRoute`) | проверено на `homelab` (`sha-1d3f706`, миграция `20261217043000`; `api 7Mi`, `ws-server 3Mi`) |
-| Frontend (`nginx-unprivileged`, `/` в `HTTPRoute`) | проверено на `homelab` (`sha-294dba3`, `apps/_verify.sh`: `31/31`, `0 fail, 0 warn`) |
+| Backend (`migrate`, `api`, `ws-server`, `outbox-processor`, `HTTPRoute`) | проверено на `homelab` (`sha-1d3f706`; `sha-330346f` с auth rate limit, `LISTEN/NOTIFY` и очисткой outbox ждёт сборки и выкатки) |
+| Frontend (`nginx-unprivileged`, `/` в `HTTPRoute`) | проверено на `homelab` (`sha-294dba3`, `apps/_verify.sh`: `32/32`, `0 fail, 0 warn`) |
 | Голосовые сообщения (`MinIO :8443`, `sectionName: alt`, `PathPrefix /voices`) | проверено на `homelab` (`GET /voices -> 403`, `OPTIONS PUT -> 204`, запись и воспроизведение в браузере) |
-| Бэкапы PostgreSQL → MinIO (`CronJob`) | подготовлено (ждёт выкатки и прогона `./infra/_backup-now.sh` на `homelab`) |
-| Итого проверок | `74/74` read-only проверок подтверждены на `homelab` (`77` всего после выкатки бэкапов) |
+| Бэкапы PostgreSQL → MinIO (`CronJob`) | проверено на `homelab` (`./infra/_backup-now.sh` снял и загрузил `31 KiB`, `GET :8443/backups -> 404`) |
+| Итого проверок | `76/77` подтверждено (проверка бакета в `_verify.sh` исправлена на `mc ls`, ждёт повторного прогона) |
 
 ## Дальше
 
-- Rate limiting на `/v1/auth/register` и `/v1/auth/login` (лимитер в backend и/или middleware Traefik).
-- Периодическая очистка `processed`-строк в таблице `outbox` и `LISTEN/NOTIFY` в `arcane-chat-backend`.
 - Лёгкий observability (`/metrics`, `pprof` и компактное хранилище метрик в рамках бюджета RAM воркера).
 - Опционально: публичный вход с переводом чтения голосовых на presigned `GET` (`arcane-chat-contracts v0.3.0`).
 
