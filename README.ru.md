@@ -2,7 +2,7 @@
 
 [English](README.md) · Русский
 
-> Декларативный деплой и автоматизация для **Arcane Chat** поверх `arcane-cluster`: политики Vault и генерация секретов KV v2 через External Secrets Operator, прибитые Helm-чарты Bitnami (PostgreSQL, Redis, MinIO), приватный `ghcr.io`, Go-бэкенд, SPA-фронтенд, голосовые через MinIO `:8443`, маршрутизация Gateway API и 74 read-only проверки.
+> Декларативный деплой и автоматизация для **Arcane Chat** поверх `arcane-cluster`: политики Vault и генерация секретов KV v2 через External Secrets Operator, прибитые Helm-чарты Bitnami (PostgreSQL, Redis, MinIO), ежедневные бэкапы PostgreSQL → MinIO, приватный `ghcr.io`, Go-бэкенд, SPA-фронтенд, голосовые через MinIO `:8443`, маршрутизация Gateway API и 77 read-only проверок.
 
 ![Kubernetes](https://img.shields.io/badge/Kubernetes-326CE5?style=flat-square&logo=kubernetes&logoColor=white)
 ![Helm](https://img.shields.io/badge/Helm-0F1689?style=flat-square&logo=helm&logoColor=white)
@@ -68,22 +68,23 @@ kubectl config use-context homelab
 | 7. Backend и Gateway API | `origin-config`, миграции, `api`, `ws-server`, `outbox-processor`, `HTTPRoute` | [07-backend](docs/07-backend.md) |
 | 8. Frontend (SPA) | `nginx-unprivileged`, `apps/frontend.yaml`, маршрут `/` в `HTTPRoute` | [08-frontend](docs/08-frontend.md) |
 | 9. Голосовые сообщения | MinIO `:8443` (`sectionName: alt`), CORS, политика `s3:GetObject`, офлайн SigV4 | [09-voice](docs/09-voice.md) |
+| 10. Бэкапы PostgreSQL | Ежедневный `CronJob` (`pg_dump -Fc` → приватный бакет `backups`, ротация 14д) | [10-backups](docs/10-backups.md) |
 
-Инфраструктурный слой (шаги 1–5; `43` read-only проверки):
+Инфраструктурный слой (шаги 1–5 + 10; `45` read-only проверок):
 
 ```bash
 ./_apply-all.sh
 ./_verify.sh
 ```
 
-Приложения — backend, frontend и голосовые (шаги 7–9, после публикации образов в `ghcr.io`, настройки `vault/_set-ghcr.sh`, заполнения `HTTP_ALLOWED_ORIGINS` в `deploy.env` и публикации `:8443` через `tailscale serve`; `31` read-only проверка):
+Приложения — backend, frontend и голосовые (шаги 7–9, после публикации образов в `ghcr.io`, настройки `vault/_set-ghcr.sh`, заполнения `HTTP_ALLOWED_ORIGINS` в `deploy.env` и публикации `:8443` через `tailscale serve`; `32` read-only проверки):
 
 ```bash
 ./apps/_apply-all.sh
 ./apps/_verify.sh
 ```
 
-В сумме `_verify.sh` (`43`) и `apps/_verify.sh` (`31`) выполняют **74** read-only проверки и не печатают значения `HTTP_ALLOWED_ORIGINS` и `MINIO_PUBLIC_ENDPOINT`.
+В сумме `_verify.sh` (`45`) и `apps/_verify.sh` (`32`) выполняют **77** read-only проверок и не печатают значения `HTTP_ALLOWED_ORIGINS` и `MINIO_PUBLIC_ENDPOINT`.
 
 ## Маршрутизация
 
@@ -114,6 +115,7 @@ kubectl config use-context homelab
 | `frontend` (×1) | `20m` | `16Mi` | `64Mi` | `nginx-unprivileged:1.28-alpine` |
 | **Итого постоянно** | **370m** | **528Mi** | **1216Mi** | **~1.19 GiB** |
 | `migrate` (Job, разово) | `50m` | `32Mi` | `128Mi` | `ttlSecondsAfterFinished: 600` |
+| `postgres-backup` (CronJob, раз в сутки) | `50m` | `64Mi` | `192Mi` | initContainer `dump` + `upload` (`128Mi` lim) |
 
 ## CI
 
@@ -122,7 +124,7 @@ kubectl config use-context homelab
 - Проверка прав на скрипты (`lib/*.sh` — `0644`, остальные `*.sh` — `0755`).
 - Проверка отсутствия комментариев в скриптах и YAML-манифестах.
 - Проверка синтаксиса `sh -n` / `bash -n` и `ShellCheck`.
-- Парсинг YAML и строгая валидация `kubeconform` (`v0.8.0`) для `namespace/`, `secrets/`, `apps/` и `checks/`.
+- Парсинг YAML и строгая валидация `kubeconform` (`v0.8.0`) для `namespace/`, `secrets/`, `infra/cronjob-postgres-backup.yaml`, `apps/` и `checks/`.
 - Поиск секретов по истории git через `gitleaks` (`8.30.1`).
 
 ## Структура
@@ -132,7 +134,7 @@ kubectl config use-context homelab
   ci.yml                  # линт, парсинг YAML, kubeconform, gitleaks
 deploy.env.example        # шаблон локальных переменных; deploy.env не коммитится
 _apply-all.sh             # единый запуск инфры: namespace, SA, Vault, ESO, infra
-_verify.sh                # read-only проверка инфры, прав Postgres и Redis (43 проверки)
+_verify.sh                # read-only проверка инфры, прав Postgres, Redis и бэкапов (45 проверок)
 lib/
   env.sh                  # загрузка deploy.env и проверка обязательных переменных
   guard.sh                # отказ при несовпадении kubectl current-context и KUBE_CONTEXT
@@ -144,17 +146,20 @@ vault/
   seed.sh                 # идемпотентная генерация случайных секретов в KV v2 (5 секретов)
 secrets/                  # 5 SecretStore, 8 ExternalSecret (включая ghcr) и _apply.sh
 infra/
-  _apply-all.sh           # последовательная установка Postgres, Redis, MinIO
+  _apply-all.sh           # последовательная установка Postgres, Redis, MinIO и CronJob бэкапа
+  _backup-now.sh          # ручной запуск Job бэкапа и вывод backups/postgres/
   postgres.sh             # helm upgrade --install --version 18.11.1
   redis.sh                # helm upgrade --install --version 28.1.0
-  minio.sh                # helm upgrade --install --version 17.0.21 + политика GetObject на voices
+  minio.sh                # helm upgrade --install --version 17.0.21 + политики voices/backups
+  backup.sh               # применение cronjob-postgres-backup.yaml
+  cronjob-postgres-backup.yaml
   values/                 # values-файлы чартов (postgres.yaml, redis.yaml, minio.yaml)
 apps/
   _apply-all.sh           # SA, origin-config, ConfigMap'ы, миграции, сервисы, HTTPRoute'ы
   _apply-sa.sh            # применение ServiceAccount'ов
   _apply-origin.sh        # создание origin-config (origin + MinIO public endpoint) из deploy.env
   _migrate.sh             # перезапуск Job migrate и ожидание Complete
-  _verify.sh              # read-only проверка ghcr-auth, миграций, подов, HTTPRoute и голосовых (31 проверка)
+  _verify.sh              # read-only проверка ghcr-auth, миграций, подов, HTTPRoute и голосовых (32 проверки)
   serviceaccounts.yaml
   configmap-*.yaml
   job-migrate.yaml
@@ -185,16 +190,16 @@ docs/                     # пошаговая документация, decisio
 | ESO (`SecretStore`, `ExternalSecret`, тест изоляции) | проверено на `homelab` (`5/5` Ready, `7/7` infra `SecretSynced` + `ghcr` = `8/8`, `isolation-test` → `SecretSyncedError`) |
 | PostgreSQL `18.11.1`, Redis `28.1.0`, MinIO `17.0.21` | проверено на `homelab` (`_verify.sh`: `43/43`, `0 fail, 0 warn`; `62Mi` / `6Mi` / `74Mi`) |
 | Приватный `ghcr.io` (`vault/_set-ghcr.sh`, `externalsecret-ghcr.yaml`) | проверено на `homelab` (`SecretSynced`, `kubernetes.io/dockerconfigjson`) |
-| Backend (`migrate`, `api`, `ws-server`, `outbox-processor`, `HTTPRoute`) | проверено на `homelab` (`sha-a401ff5`, миграция `20261217043000`; `api 9Mi`, `ws-server 5Mi`, `outbox-processor 4Mi`) |
-| Frontend (`nginx-unprivileged`, `/` в `HTTPRoute`) | проверено на `homelab` (`sha-514631b`, `apps/_verify.sh`: `24/24`, `0 fail, 0 warn`; `frontend 4Mi`) |
-| Итого проверок | `67/67` read-only проверок подтверждены на `homelab` (`74` всего после выкатки голосовых) |
-| Голосовые сообщения (`MinIO :8443`, `sectionName: alt`) | подготовлено (`sha-1d3f706` / `sha-294dba3`, ждёт `:8443` `tailscale serve` и выкатки) |
+| Backend (`migrate`, `api`, `ws-server`, `outbox-processor`, `HTTPRoute`) | проверено на `homelab` (`sha-1d3f706`, миграция `20261217043000`; `api 7Mi`, `ws-server 3Mi`) |
+| Frontend (`nginx-unprivileged`, `/` в `HTTPRoute`) | проверено на `homelab` (`sha-294dba3`, `apps/_verify.sh`: `31/31`, `0 fail, 0 warn`) |
+| Голосовые сообщения (`MinIO :8443`, `sectionName: alt`, `PathPrefix /voices`) | проверено на `homelab` (`GET /voices -> 403`, `OPTIONS PUT -> 204`, запись и воспроизведение в браузере) |
+| Бэкапы PostgreSQL → MinIO (`CronJob`) | подготовлено (ждёт выкатки и прогона `./infra/_backup-now.sh` на `homelab`) |
+| Итого проверок | `74/74` read-only проверок подтверждены на `homelab` (`77` всего после выкатки бэкапов) |
 
 ## Дальше
 
-- Регулярный `CronJob` бэкапа PostgreSQL → MinIO (`pg_dump` в отдельный бакет `backups`, не попадающий под маршрут `/voices`).
-- Rate limiting на `/v1/auth/register` и `/v1/auth/login` (middleware Traefik и/или лимитер в backend).
-- Периодическая очистка `processed`-строк в таблице `outbox` (и `LISTEN/NOTIFY` в `arcane-chat-backend`).
+- Rate limiting на `/v1/auth/register` и `/v1/auth/login` (лимитер в backend и/или middleware Traefik).
+- Периодическая очистка `processed`-строк в таблице `outbox` и `LISTEN/NOTIFY` в `arcane-chat-backend`.
 - Лёгкий observability (`/metrics`, `pprof` и компактное хранилище метрик в рамках бюджета RAM воркера).
 - Опционально: публичный вход с переводом чтения голосовых на presigned `GET` (`arcane-chat-contracts v0.3.0`).
 

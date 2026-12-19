@@ -1,0 +1,125 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: postgres-backup
+  namespace: arcane-chat
+spec:
+  schedule: "0 3 * * *"
+  timeZone: "UTC"
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 600
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 300
+      template:
+        metadata:
+          labels:
+            app: postgres-backup
+        spec:
+          restartPolicy: OnFailure
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1001
+            runAsGroup: 1001
+            fsGroup: 1001
+            seccompProfile:
+              type: RuntimeDefault
+          initContainers:
+            - name: dump
+              image: registry-1.docker.io/bitnami/postgresql@sha256:40a261ed77f3b8dc65eeeec98bb79c4d3ef3410d7e2af7cfcf3785a6af00e4c5
+              imagePullPolicy: IfNotPresent
+              command:
+                - sh
+                - -eu
+                - -c
+                - |
+                  export HOME=/tmp
+                  file="arcane-chat-db-$(date -u +%Y%m%dT%H%M%SZ).dump"
+                  pg_dump --host=postgres --port=5432 --username=postgres --dbname=arcane-chat-db --format=custom --compress=6 --file="/backup/${file}"
+                  test -s "/backup/${file}"
+                  pg_restore --list "/backup/${file}" >/dev/null
+                  printf '%s\n' "$file" >/backup/filename
+                  size=$(wc -c < "/backup/${file}" | tr -d ' ')
+                  printf 'dump ready: %s (%s bytes)\n' "$file" "$size"
+              env:
+                - name: PGPASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: postgres-auth
+                      key: postgres-password
+              volumeMounts:
+                - name: backup
+                  mountPath: /backup
+                - name: tmp
+                  mountPath: /tmp
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop:
+                    - ALL
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 64Mi
+                limits:
+                  memory: 192Mi
+          containers:
+            - name: upload
+              image: docker.io/bitnamilegacy/minio@sha256:953d489a81cc4de7975f90e07202189c4325da39b0b92470b6a13c7ea99e36cd
+              imagePullPolicy: IfNotPresent
+              command:
+                - sh
+                - -eu
+                - -c
+                - |
+                  export HOME=/tmp
+                  export MC_HOST_local="http://${MINIO_ROOT_USER}:${MINIO_ROOT_PASSWORD}@minio:9000"
+                  file=$(cat /backup/filename)
+                  mc mb --ignore-existing local/backups >/dev/null
+                  mc cp "/backup/${file}" "local/backups/postgres/${file}"
+                  mc stat "local/backups/postgres/${file}" >/dev/null
+                  mc rm --recursive --force --older-than "${RETENTION_DAYS}d" local/backups/postgres/
+                  printf 'uploaded: backups/postgres/%s (retention=%sd)\n' "$file" "$RETENTION_DAYS"
+              env:
+                - name: RETENTION_DAYS
+                  value: "14"
+                - name: MINIO_ROOT_USER
+                  valueFrom:
+                    secretKeyRef:
+                      name: minio-auth
+                      key: root-user
+                - name: MINIO_ROOT_PASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: minio-auth
+                      key: root-password
+              volumeMounts:
+                - name: backup
+                  mountPath: /backup
+                - name: tmp
+                  mountPath: /tmp
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop:
+                    - ALL
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 64Mi
+                limits:
+                  memory: 128Mi
+          volumes:
+            - name: backup
+              emptyDir:
+                sizeLimit: 256Mi
+            - name: tmp
+              emptyDir:
+                sizeLimit: 32Mi

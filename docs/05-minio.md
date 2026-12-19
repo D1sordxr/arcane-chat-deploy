@@ -32,8 +32,9 @@
   временного включения.
 - `auth.existingSecret: minio-auth` (`rootUserSecretKey: root-user`,
   `rootPasswordSecretKey: root-password`) — ключи из Vault через ESO.
-- `defaultBuckets: voices` — бакет для голосовых сообщений создаётся при первом
-  запуске.
+- `defaultBuckets: voices,backups` — бакеты для голосовых и бэкапов PostgreSQL
+  создаются при первом запуске (`infra/minio.sh` дополнительно гарантирует
+  существование `backups` и политику `none` на уже развёрнутом PVC).
 - `persistence`: `1Gi`, `storageClass: local-path-retain` — файлы не удаляются
   при сносе PVC или релиза.
 - `resourcesPreset: "none"` и явные `resources`: `100m / 192Mi` req, `384Mi`

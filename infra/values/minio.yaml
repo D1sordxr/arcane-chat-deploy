@@ -39,7 +39,7 @@ auth:
   rootUserSecretKey: root-user
   rootPasswordSecretKey: root-password
 
-defaultBuckets: voices
+defaultBuckets: voices,backups
 
 resourcesPreset: "none"
 resources:

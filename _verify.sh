@@ -186,6 +186,39 @@ else
     fail "redis: authenticated ping failed (got '${redis_pong:-empty}')"
 fi
 
+backup_suspend=$(k get cronjob postgres-backup -n "$NS" -o jsonpath='{.spec.suspend}' 2>/dev/null || true)
+if k get cronjob postgres-backup -n "$NS" >/dev/null 2>&1; then
+    if [ "$backup_suspend" = "true" ]; then
+        fail "cronjob/postgres-backup is suspended"
+    else
+        ok "cronjob/postgres-backup exists and active"
+    fi
+else
+    fail "cronjob/postgres-backup missing"
+fi
+
+minio_user=$(k get secret minio-auth -n "$NS" -o jsonpath='{.data.root-user}' 2>/dev/null | base64 -d || true)
+minio_pass=$(k get secret minio-auth -n "$NS" -o jsonpath='{.data.root-password}' 2>/dev/null | base64 -d || true)
+backups_perm=""
+if [ -n "$minio_user" ] && [ -n "$minio_pass" ]; then
+    minio_mc_url="http://${minio_user}:${minio_pass}@127.0.0.1:9000"
+    quoted_minio_host="'${minio_mc_url//\'/\'\\\'\'}'"
+    backups_perm=$(
+        {
+            printf 'set -eu\n'
+            printf 'export HOME=/tmp\n'
+            printf 'export MC_HOST_local=%s\n' "$quoted_minio_host"
+            printf 'mc stat local/backups >/dev/null\n'
+            printf 'mc anonymous get local/backups\n'
+        } | k exec -i -n "$NS" deploy/minio -- sh 2>/dev/null || true
+    )
+fi
+if grep -qw 'none' <<< "$backups_perm"; then
+    ok "minio: bucket backups exists and is private"
+else
+    fail "minio: bucket backups missing or not private"
+fi
+
 top_out=$(k top pod -n "$NS" --no-headers 2>/dev/null || true)
 if [ -n "$top_out" ]; then
     while IFS= read -r line; do

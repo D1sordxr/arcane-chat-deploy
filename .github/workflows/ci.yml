@@ -130,6 +130,7 @@ jobs:
           "$tmp/kubeconform" -strict -summary -ignore-missing-schemas \
             namespace \
             secrets \
+            infra/cronjob-postgres-backup.yaml \
             apps \
             checks
 

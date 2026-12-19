@@ -2,7 +2,7 @@
 
 English · [Русский](README.ru.md)
 
-> Declarative Kubernetes deployment and automation for Arcane Chat on top of `arcane-cluster`: Vault policies and seeded KV v2 secrets via External Secrets Operator, pinned Bitnami Helm charts (PostgreSQL, Redis, MinIO), private `ghcr.io` pulls, Go backend workloads, SPA frontend, voice messages over MinIO `:8443`, Gateway API routing, and 74 read-only verification checks.
+> Declarative Kubernetes deployment and automation for Arcane Chat on top of `arcane-cluster`: Vault policies and seeded KV v2 secrets via External Secrets Operator, pinned Bitnami Helm charts (PostgreSQL, Redis, MinIO), daily PostgreSQL → MinIO backups, private `ghcr.io` pulls, Go backend workloads, SPA frontend, voice messages over MinIO `:8443`, Gateway API routing, and 77 read-only verification checks.
 
 ![Kubernetes](https://img.shields.io/badge/Kubernetes-326CE5?style=flat-square&logo=kubernetes&logoColor=white)
 ![Helm](https://img.shields.io/badge/Helm-0F1689?style=flat-square&logo=helm&logoColor=white)
@@ -68,22 +68,23 @@ kubectl config use-context homelab
 | 7. Backend & Gateway API | `origin-config`, migrations, `api`, `ws-server`, `outbox-processor`, `HTTPRoute` | [07-backend](docs/07-backend.md) |
 | 8. Frontend (SPA) | `nginx-unprivileged`, `apps/frontend.yaml`, `/` route in `HTTPRoute` | [08-frontend](docs/08-frontend.md) |
 | 9. Voice messages | MinIO `:8443` (`sectionName: alt`), CORS, `s3:GetObject` policy, offline SigV4 | [09-voice](docs/09-voice.md) |
+| 10. PostgreSQL backups | Daily `CronJob` (`pg_dump -Fc` → private `backups` bucket, 14-day retention) | [10-backups](docs/10-backups.md) |
 
-Infrastructure layer (steps 1–5; `43` read-only checks):
+Infrastructure layer (steps 1–5 + 10; `45` read-only checks):
 
 ```bash
 ./_apply-all.sh
 ./_verify.sh
 ```
 
-Applications — backend, frontend, and voice (steps 7–9, after pushing images to `ghcr.io`, running `vault/_set-ghcr.sh`, setting `HTTP_ALLOWED_ORIGINS` in `deploy.env`, and exposing `:8443` via `tailscale serve`; `31` read-only checks):
+Applications — backend, frontend, and voice (steps 7–9, after pushing images to `ghcr.io`, running `vault/_set-ghcr.sh`, setting `HTTP_ALLOWED_ORIGINS` in `deploy.env`, and exposing `:8443` via `tailscale serve`; `32` read-only checks):
 
 ```bash
 ./apps/_apply-all.sh
 ./apps/_verify.sh
 ```
 
-Together, `_verify.sh` (`43`) and `apps/_verify.sh` (`31`) run **74** read-only checks without printing `HTTP_ALLOWED_ORIGINS` or `MINIO_PUBLIC_ENDPOINT`.
+Together, `_verify.sh` (`45`) and `apps/_verify.sh` (`32`) run **77** read-only checks without printing `HTTP_ALLOWED_ORIGINS` or `MINIO_PUBLIC_ENDPOINT`.
 
 ## Routing
 
@@ -114,6 +115,7 @@ Workloads run on a single worker node (`4 vCPU`, `~2.6 GiB RAM`, `~1.6 GiB` free
 | `frontend` (×1) | `20m` | `16Mi` | `64Mi` | `nginx-unprivileged:1.28-alpine` |
 | **Total steady-state** | **370m** | **528Mi** | **1216Mi** | **~1.19 GiB** |
 | `migrate` (Job, one-shot) | `50m` | `32Mi` | `128Mi` | `ttlSecondsAfterFinished: 600` |
+| `postgres-backup` (CronJob, daily) | `50m` | `64Mi` | `192Mi` | `dump` initContainer + `upload` (`128Mi` lim) |
 
 ## CI
 
@@ -122,7 +124,7 @@ Workloads run on a single worker node (`4 vCPU`, `~2.6 GiB RAM`, `~1.6 GiB` free
 - Script permission checks (`lib/*.sh` `0644`, other `*.sh` `0755`).
 - No-comments check on scripts and YAML manifests.
 - `sh -n` / `bash -n` syntax checks and `ShellCheck`.
-- YAML parsing and strict `kubeconform` (`v0.8.0`) validation across `namespace/`, `secrets/`, `apps/`, and `checks/`.
+- YAML parsing and strict `kubeconform` (`v0.8.0`) validation across `namespace/`, `secrets/`, `infra/cronjob-postgres-backup.yaml`, `apps/`, and `checks/`.
 - Secret scanning across git history with `gitleaks` (`8.30.1`).
 
 ## Repository layout
@@ -132,7 +134,7 @@ Workloads run on a single worker node (`4 vCPU`, `~2.6 GiB RAM`, `~1.6 GiB` free
   ci.yml                  # lint, YAML parse, kubeconform, gitleaks
 deploy.env.example        # local variable template; deploy.env is gitignored
 _apply-all.sh             # infra entrypoint: namespace, SA, Vault, ESO, infra
-_verify.sh                # read-only infra, Postgres, and Redis checks (43 checks)
+_verify.sh                # read-only infra, Postgres, Redis, and backup checks (45 checks)
 lib/
   env.sh                  # loads deploy.env and validates required variables
   guard.sh                # aborts if kubectl current-context != KUBE_CONTEXT
@@ -144,17 +146,20 @@ vault/
   seed.sh                 # idempotent random secret generation in KV v2 (5 secrets)
 secrets/                  # 5 SecretStores, 8 ExternalSecrets (incl. ghcr), and _apply.sh
 infra/
-  _apply-all.sh           # installs Postgres, Redis, MinIO in order
+  _apply-all.sh           # installs Postgres, Redis, MinIO, and postgres-backup CronJob
+  _backup-now.sh          # triggers a manual backup Job and lists backups/postgres/
   postgres.sh             # helm upgrade --install --version 18.11.1
   redis.sh                # helm upgrade --install --version 28.1.0
-  minio.sh                # helm upgrade --install --version 17.0.21 + voices GetObject policy
+  minio.sh                # helm upgrade --install --version 17.0.21 + voices/backups policies
+  backup.sh               # applies cronjob-postgres-backup.yaml
+  cronjob-postgres-backup.yaml
   values/                 # pinned chart values (postgres.yaml, redis.yaml, minio.yaml)
 apps/
   _apply-all.sh           # SA, origin-config, ConfigMaps, migrations, workloads, HTTPRoutes
   _apply-sa.sh            # applies ServiceAccounts
   _apply-origin.sh        # creates origin-config (origin + MinIO public endpoint) from deploy.env
   _migrate.sh             # recreates Job migrate and waits for Complete
-  _verify.sh              # read-only ghcr-auth, migrations, pods, HTTPRoute, and voice checks (31 checks)
+  _verify.sh              # read-only ghcr-auth, migrations, pods, HTTPRoute, and voice checks (32 checks)
   serviceaccounts.yaml
   configmap-*.yaml
   job-migrate.yaml
@@ -185,16 +190,16 @@ docs/                     # step-by-step guides, decisions, troubleshooting (Rus
 | ESO (`SecretStore`, `ExternalSecret`, isolation test) | verified on `homelab` (`5/5` Ready, `7/7` infra `SecretSynced` + `ghcr` = `8/8`, `isolation-test` → `SecretSyncedError`) |
 | PostgreSQL `18.11.1`, Redis `28.1.0`, MinIO `17.0.21` | verified on `homelab` (`_verify.sh`: `43/43`, `0 fail, 0 warn`; `62Mi` / `6Mi` / `74Mi`) |
 | Private `ghcr.io` (`vault/_set-ghcr.sh`, `externalsecret-ghcr.yaml`) | verified on `homelab` (`SecretSynced`, `kubernetes.io/dockerconfigjson`) |
-| Backend (`migrate`, `api`, `ws-server`, `outbox-processor`, `HTTPRoute`) | verified on `homelab` (`sha-a401ff5`, migration `20261217043000`; `api 9Mi`, `ws-server 5Mi`, `outbox-processor 4Mi`) |
-| Frontend (`nginx-unprivileged`, `/` in `HTTPRoute`) | verified on `homelab` (`sha-514631b`, `apps/_verify.sh`: `24/24`, `0 fail, 0 warn`; `frontend 4Mi`) |
-| Total verification | `67/67` read-only checks verified on `homelab` (`74` checks total after voice rollout) |
-| Voice messages (`MinIO :8443`, `sectionName: alt`) | configured (`sha-1d3f706` / `sha-294dba3`, awaiting `:8443` `tailscale serve` & rollout) |
+| Backend (`migrate`, `api`, `ws-server`, `outbox-processor`, `HTTPRoute`) | verified on `homelab` (`sha-1d3f706`, migration `20261217043000`; `api 7Mi`, `ws-server 3Mi`) |
+| Frontend (`nginx-unprivileged`, `/` in `HTTPRoute`) | verified on `homelab` (`sha-294dba3`, `apps/_verify.sh`: `31/31`, `0 fail, 0 warn`) |
+| Voice messages (`MinIO :8443`, `sectionName: alt`, `PathPrefix /voices`) | verified on `homelab` (`GET /voices -> 403`, `OPTIONS PUT -> 204`, browser upload/playback tested) |
+| PostgreSQL → MinIO backup `CronJob` | configured (awaiting rollout & `./infra/_backup-now.sh` run on `homelab`) |
+| Total verification | `74/74` read-only checks verified on `homelab` (`77` checks total after backup rollout) |
 
 ## Next
 
-- Scheduled PostgreSQL → MinIO backup `CronJob` (`pg_dump` into a dedicated `backups` bucket, isolated from the `/voices` route).
-- Rate limiting on `/v1/auth/register` and `/v1/auth/login` (Traefik middleware and/or backend limiter).
-- Periodic cleanup of `processed` rows in `outbox` (plus `LISTEN/NOTIFY` in `arcane-chat-backend`).
+- Rate limiting on `/v1/auth/register` and `/v1/auth/login` (backend limiter and/or Traefik middleware).
+- Periodic cleanup of `processed` rows in `outbox` and `LISTEN/NOTIFY` in `arcane-chat-backend`.
 - Lightweight observability (`/metrics`, `pprof`, and a low-RAM metrics store fitting the worker budget).
 - Optional public edge with presigned `GET` for voice downloads (`arcane-chat-contracts v0.3.0`).
 

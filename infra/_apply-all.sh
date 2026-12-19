@@ -8,6 +8,7 @@ steps=(
     postgres.sh
     redis.sh
     minio.sh
+    backup.sh
 )
 
 for step in "${steps[@]}"; do

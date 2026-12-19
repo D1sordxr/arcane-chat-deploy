@@ -173,6 +173,13 @@ if command -v curl >/dev/null 2>&1 && [[ "$first_origin" == https://* && "$first
         else
             fail "minio alt GET /minio/health/live -> $code_minio_health, expected 404"
         fi
+        code_minio_backups=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 5 "${minio_url}/backups" 2>/dev/null || true)
+        code_minio_backups=${code_minio_backups:-000}
+        if [ "$code_minio_backups" = "404" ]; then
+            ok "minio alt GET /backups -> 404 (not exposed)"
+        else
+            fail "minio alt GET /backups -> $code_minio_backups, expected 404"
+        fi
         cors_headers=$(curl -sS -D - -o /dev/null --max-time 5 -X OPTIONS \
             -H "Origin: ${first_origin}" \
             -H "Access-Control-Request-Method: PUT" \
