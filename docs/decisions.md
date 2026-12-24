@@ -82,7 +82,7 @@ GHCR-токена и выкатки приложений. Слой прилож�
 - **Офлайн SigV4 с явным `MINIO_REGION`:** `api` держит два клиента MinIO —
   внутренний (`minio:9000`) для health-check и `minioSigner` с
   `MINIO_PUBLIC_ENDPOINT` (`<host>:8443`) и явным `Region: us-east-1`. Без
-  явного `Region` библиотека `minio-go` при вызове `PresignedPutObject` пытается
+  явного `Region` библиотека `minio-go` при подписи ссылки пытается
   выполнить `GET /voices?location=` к внешнему адресу, которого нет в CoreDNS
   кластера.
 - **Вывод `:8443` из `HTTP_ALLOWED_ORIGINS` и `VITE_MEDIA_BASE_URL=":8443/voices"`:**
@@ -93,8 +93,8 @@ GHCR-токена и выкатки приложений. Слой прилож�
   и другие бакеты вроде `backups` на Traefik), а политика бакета в MinIO выдаёт
   анонимно только `s3:GetObject` на `voices/*` (запрещая `s3:ListBucket`).
   Это закрывает чтение голосовых внутри tailnet без изменения контракта
-  `arcane-chat-contracts v0.2.0`; для публичного интернета потребуется
-  presigned `GET` (`v0.3.0`).
+  `arcane-chat-contracts`; для публичного интернета потребуется presigned `GET`
+  и расширение контракта.
 
 ## Бэкапы Postgres через initContainer + `mc rm` вместо сторонних образов и ILM
 

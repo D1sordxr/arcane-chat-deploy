@@ -32,7 +32,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: api
-          image: ghcr.io/d1sordxr/arcane-chat-api:sha-7e6d8e8
+          image: ghcr.io/d1sordxr/arcane-chat-api:sha-3084935
           imagePullPolicy: IfNotPresent
           ports:
             - name: http

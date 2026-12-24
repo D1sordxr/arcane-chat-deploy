@@ -10,20 +10,22 @@ listener `Gateway` `traefik/traefik-gateway` (`sectionName: alt`, порт `:844
    `POST /v1/chats/{chat_id}/voice-uploads`.
 2. `api` генерирует `object_key` (`<chat_id>/<uuid>`) и локально (офлайн)
    подписывает presigned `PUT`-URL на `https://<worker>.<tailnet>.ts.net:8443/voices/<object_key>`.
+   В подпись входят `Content-Type` и `Content-Length`, поэтому файл другого типа
+   или размера MinIO отклоняет с `403`.
 3. Браузер делает CORS preflight `OPTIONS` и загружает файл напрямую `PUT` на
    `:8443`, после чего сохраняет метаданные через `POST /v1/chats/{chat_id}/voice-messages`.
 4. Плеер воспроизводит аудио через `GET https://<worker>.<tailnet>.ts.net:8443/voices/<object_key>`.
 
 ## Что настроено в трёх репозиториях
 
-- **Backend (`arcane-chat-backend`, начиная с `sha-1d3f706`, сейчас `sha-7e6d8e8`):**
+- **Backend (`arcane-chat-backend`, начиная с `sha-1d3f706`, сейчас `sha-3084935`):**
   - Внутренний клиент `minioConn` (`MINIO_ENDPOINT=minio:9000`, `MINIO_USE_SSL=false`)
     остался для health-check (`ListBuckets`) внутри кластера.
   - Отдельный `minioSigner` читает `MINIO_PUBLIC_ENDPOINT`, `MINIO_PUBLIC_USE_SSL`
     и `MINIO_REGION` (по умолчанию `us-east-1`). Явно заданный `Region`
     запрещает `minio-go` ходить по сети на `GET /voices?location=` при подписи —
     SigV4 вычисляется офлайн без DNS-зависимости от tailnet внутри пода.
-- **Frontend (`arcane-chat-frontend`, `sha-9d723ef`):**
+- **Frontend (`arcane-chat-frontend`, `sha-764a3e8`):**
   - В `Dockerfile` впечён относительный по хосту `VITE_MEDIA_BASE_URL=":8443/voices"`.
   - В рантайме `resolveMediaBaseUrl` разворачивает его в
     `${window.location.protocol}//${window.location.hostname}:8443/voices` —
@@ -60,8 +62,8 @@ listener `Gateway` `traefik/traefik-gateway` (`sectionName: alt`, порт `:844
 
 ## Порядок развёртывания
 
-После публикации актуальных образов backend (`sha-7e6d8e8`) и frontend
-(`sha-9d723ef`) в `ghcr.io`:
+После публикации актуальных образов backend (`sha-3084935`) и frontend
+(`sha-764a3e8`) в `ghcr.io`:
 
     ./apps/_apply-origin.sh
     ./infra/minio.sh
@@ -91,6 +93,6 @@ listener `Gateway` `traefik/traefik-gateway` (`sectionName: alt`, порт `:844
 знающий точный UUID-ключ `<chat_id>/<voice_id>`, может скачать объект без
 дополнительного токена (перебор списка файлов при этом закрыт: `403`). Для
 текущей модели доступа внутри личного tailnet этого достаточно и не требует
-ломать контракт `arcane-chat-contracts v0.2.0`. При выходе в публичный интернет
-чтение голосовых стоит перевести на presigned `GET` (расширение контракта
-`v0.3.0`) и закрыть анонимный `GetObject` на бакете.
+менять контракт `arcane-chat-contracts`. При выходе в публичный интернет чтение
+голосовых стоит перевести на presigned `GET` (расширение контракта) и закрыть
+анонимный `GetObject` на бакете.
