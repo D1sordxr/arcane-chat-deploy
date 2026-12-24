@@ -16,14 +16,14 @@ listener `Gateway` `traefik/traefik-gateway` (`sectionName: alt`, порт `:844
 
 ## Что настроено в трёх репозиториях
 
-- **Backend (`arcane-chat-backend`, начиная с `sha-1d3f706`, сейчас `sha-dbd13b0`):**
+- **Backend (`arcane-chat-backend`, начиная с `sha-1d3f706`, сейчас `sha-7e6d8e8`):**
   - Внутренний клиент `minioConn` (`MINIO_ENDPOINT=minio:9000`, `MINIO_USE_SSL=false`)
     остался для health-check (`ListBuckets`) внутри кластера.
   - Отдельный `minioSigner` читает `MINIO_PUBLIC_ENDPOINT`, `MINIO_PUBLIC_USE_SSL`
     и `MINIO_REGION` (по умолчанию `us-east-1`). Явно заданный `Region`
     запрещает `minio-go` ходить по сети на `GET /voices?location=` при подписи —
     SigV4 вычисляется офлайн без DNS-зависимости от tailnet внутри пода.
-- **Frontend (`arcane-chat-frontend`, `sha-294dba3`):**
+- **Frontend (`arcane-chat-frontend`, `sha-9d723ef`):**
   - В `Dockerfile` впечён относительный по хосту `VITE_MEDIA_BASE_URL=":8443/voices"`.
   - В рантайме `resolveMediaBaseUrl` разворачивает его в
     `${window.location.protocol}//${window.location.hostname}:8443/voices` —
@@ -60,18 +60,18 @@ listener `Gateway` `traefik/traefik-gateway` (`sectionName: alt`, порт `:844
 
 ## Порядок развёртывания
 
-После публикации актуальных образов backend (`sha-dbd13b0`) и frontend
-(`sha-294dba3`) в `ghcr.io`:
+После публикации актуальных образов backend (`sha-7e6d8e8`) и frontend
+(`sha-9d723ef`) в `ghcr.io`:
 
     ./apps/_apply-origin.sh
     ./infra/minio.sh
     ./apps/_apply-all.sh
     ./apps/_verify.sh
 
-Примечание: при обновлении `minio` (`updateStrategy: Recreate`) старый под `api`
-может один раз перезапуститься из-за 30-секундного `ListBuckets` health-check —
-это ожидаемо, а следующий шаг `./apps/_apply-all.sh` сразу выкатывает новый
-образ `api`.
+Примечание: при обновлении `minio` (`updateStrategy: Recreate`) в логах `api` может
+появиться `MinIO health check failed` от 30-секундной проверки `ListBuckets`. Начиная
+с `sha-7e6d8e8` под из-за этого не перезапускается: процесс останавливает только
+сбой проверки при старте. Более старые образы могут один раз перезапуститься.
 
 ## Проверка
 
