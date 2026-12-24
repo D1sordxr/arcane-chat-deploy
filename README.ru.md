@@ -190,16 +190,16 @@ docs/                     # пошаговая документация, decisio
 | ESO (`SecretStore`, `ExternalSecret`, тест изоляции) | проверено на `homelab` (`5/5` Ready, `7/7` infra `SecretSynced` + `ghcr` = `8/8`, `isolation-test` → `SecretSyncedError`) |
 | PostgreSQL `18.11.1`, Redis `28.1.0`, MinIO `17.0.21` | проверено на `homelab` (`_verify.sh`: `45/45`, `0 fail, 0 warn`; `62Mi` / `6Mi` / `74Mi`) |
 | Приватный `ghcr.io` (`vault/_set-ghcr.sh`, `externalsecret-ghcr.yaml`) | проверено на `homelab` (`SecretSynced`, `kubernetes.io/dockerconfigjson`) |
-| Backend (`migrate`, `api`, `ws-server`, `outbox-processor`, `HTTPRoute`) | проверено на `homelab` (`sha-dbd13b0`, миграция `20261219140000`, auth rate limit `10`/`1m`, `outbox-processor` `listen_enabled: true` / `poll_interval: 10s` / cleaner активен; `api 5Mi`, `ws-server 3Mi`, `outbox-processor 2Mi`) |
-| Frontend (`nginx-unprivileged`, `/` в `HTTPRoute`) | проверено на `homelab` (`sha-294dba3`, `apps/_verify.sh`: `32/32`, `0 fail, 0 warn`; `frontend 4Mi`) |
-| Голосовые сообщения (`MinIO :8443`, `sectionName: alt`, `PathPrefix /voices`) | проверено на `homelab` (`GET /voices -> 403`, `OPTIONS PUT -> 204`, запись и воспроизведение в браузере проверены) |
+| Backend (`migrate`, `api`, `ws-server`, `outbox-processor`, `HTTPRoute`) | проверено на `homelab` (`sha-3084935`, миграция `20261219140000`, все `Deployment` `1/1` Ready; `api 5Mi`, `ws-server 2Mi`, `outbox-processor 2Mi`; auth rate limit `10`/`1m`, `listen_enabled: true` / `poll_interval: 10s` и cleaner проверены на `sha-dbd13b0`, конфигурация с тех пор не менялась) |
+| Frontend (`nginx-unprivileged`, `/` в `HTTPRoute`) | проверено на `homelab` (`sha-764a3e8`, `apps/_verify.sh`: `32/32`, `0 fail, 0 warn`; `frontend 5Mi`) |
+| Голосовые сообщения (`MinIO :8443`, `sectionName: alt`, `PathPrefix /voices`) | проверено на `homelab` (`GET /voices -> 403`, `OPTIONS PUT -> 204`, запись и воспроизведение в браузере проверены на `sha-3084935`, с подписью типа и размера файла) |
 | Бэкапы PostgreSQL → MinIO (`CronJob`) | проверено на `homelab` (`./infra/_backup-now.sh` снял и загрузил `31 KiB`, бакет `backups` приватный, `GET :8443/backups -> 404`) |
 | Итого проверок | `77/77` read-only проверок пройдено на `homelab` (`45/45` `_verify.sh` + `32/32` `apps/_verify.sh`, `0 fail, 0 warn`) |
 
 ## Дальше
 
 - Лёгкий observability (`/metrics`, `pprof` и компактное хранилище метрик в рамках бюджета RAM воркера).
-- Опционально: публичный вход с переводом чтения голосовых на presigned `GET` (`arcane-chat-contracts v0.3.0`).
+- Опционально: публичный вход с переводом чтения голосовых на presigned `GET` (расширение `arcane-chat-contracts`).
 
 ## Лицензия
 

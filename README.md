@@ -190,16 +190,16 @@ docs/                     # step-by-step guides, decisions, troubleshooting (Rus
 | ESO (`SecretStore`, `ExternalSecret`, isolation test) | verified on `homelab` (`5/5` Ready, `7/7` infra `SecretSynced` + `ghcr` = `8/8`, `isolation-test` → `SecretSyncedError`) |
 | PostgreSQL `18.11.1`, Redis `28.1.0`, MinIO `17.0.21` | verified on `homelab` (`_verify.sh`: `45/45`, `0 fail, 0 warn`; `62Mi` / `6Mi` / `74Mi`) |
 | Private `ghcr.io` (`vault/_set-ghcr.sh`, `externalsecret-ghcr.yaml`) | verified on `homelab` (`SecretSynced`, `kubernetes.io/dockerconfigjson`) |
-| Backend (`migrate`, `api`, `ws-server`, `outbox-processor`, `HTTPRoute`) | verified on `homelab` (`sha-dbd13b0`, migration `20261219140000`, auth rate limit `10`/`1m`, `outbox-processor` `listen_enabled: true` / `poll_interval: 10s` / cleaner active; `api 5Mi`, `ws-server 3Mi`, `outbox-processor 2Mi`) |
-| Frontend (`nginx-unprivileged`, `/` in `HTTPRoute`) | verified on `homelab` (`sha-294dba3`, `apps/_verify.sh`: `32/32`, `0 fail, 0 warn`; `frontend 4Mi`) |
-| Voice messages (`MinIO :8443`, `sectionName: alt`, `PathPrefix /voices`) | verified on `homelab` (`GET /voices -> 403`, `OPTIONS PUT -> 204`, browser recording and playback verified) |
+| Backend (`migrate`, `api`, `ws-server`, `outbox-processor`, `HTTPRoute`) | verified on `homelab` (`sha-3084935`, migration `20261219140000`, every `Deployment` `1/1` Ready; `api 5Mi`, `ws-server 2Mi`, `outbox-processor 2Mi`; auth rate limit `10`/`1m`, `listen_enabled: true` / `poll_interval: 10s` and the cleaner verified on `sha-dbd13b0`, configuration unchanged since) |
+| Frontend (`nginx-unprivileged`, `/` in `HTTPRoute`) | verified on `homelab` (`sha-764a3e8`, `apps/_verify.sh`: `32/32`, `0 fail, 0 warn`; `frontend 5Mi`) |
+| Voice messages (`MinIO :8443`, `sectionName: alt`, `PathPrefix /voices`) | verified on `homelab` (`GET /voices -> 403`, `OPTIONS PUT -> 204`, browser recording and playback verified on `sha-3084935`, with the file type and size signed) |
 | PostgreSQL → MinIO backup `CronJob` | verified on `homelab` (`./infra/_backup-now.sh` dumped & uploaded `31 KiB`, `backups` bucket private, `GET :8443/backups -> 404`) |
 | Total verification | `77/77` read-only checks passing on `homelab` (`45/45` `_verify.sh` + `32/32` `apps/_verify.sh`, `0 fail, 0 warn`) |
 
 ## Next
 
 - Lightweight observability (`/metrics`, `pprof`, and a low-RAM metrics store fitting the worker budget).
-- Optional public edge with presigned `GET` for voice downloads (`arcane-chat-contracts v0.3.0`).
+- Optional public edge with presigned `GET` for voice downloads (an `arcane-chat-contracts` extension).
 
 ## License
 
