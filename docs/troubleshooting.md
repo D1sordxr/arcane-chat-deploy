@@ -42,9 +42,15 @@ digest'ами:
    `0/1 Running`):
    `kubectl --context homelab exec -n vault vault-0 -- vault status`
 2. Если `Sealed: true`, распечатай `vault-0` по инструкции `arcane-cluster`.
-3. Если `Sealed: false`, посмотри статус `SecretStore` и события
-   `ExternalSecret`:
+3. Если `Sealed: false`, проверь наличие и актуальность `ConfigMap` `vault-ca`
+   в `arcane-chat` и статус `SecretStore` / события `ExternalSecret`:
+   `kubectl --context homelab get configmap vault-ca -n arcane-chat`
+   `kubectl --context homelab describe secretstore vault-api -n arcane-chat`
    `kubectl --context homelab describe externalsecret <name> -n arcane-chat`
+4. Если `SecretStore` ругается на `x509` / неизвестный CA или отсутствие
+   `vault-ca`, перезапусти `./secrets/_apply.sh` (он повторно скопирует
+   `vault/vault-ca` в `arcane-chat/vault-ca` и переприменит `SecretStore`) и
+   при необходимости запусти `force-sync` из [02-external-secrets](02-external-secrets.md).
 
 ## `vault/_run.sh` печатает `Role ... does not have an audience configured`
 

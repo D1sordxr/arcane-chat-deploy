@@ -30,12 +30,20 @@ for sa in api ws-server outbox-processor infra migrate; do
     fi
 done
 
+vault_ca=$(k get configmap vault-ca -n "$NS" -o jsonpath='{.data.ca\.crt}' 2>/dev/null || true)
+if [ -n "$vault_ca" ]; then
+    ok "configmap/vault-ca has ca.crt"
+else
+    fail "configmap/vault-ca missing or empty ca.crt"
+fi
+
 for store in vault-api vault-ws-server vault-outbox-processor vault-infra vault-migrate; do
     ready=$(k get secretstore "$store" -n "$NS" -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}' 2>/dev/null || true)
-    if [ "$ready" = "True" ]; then
-        ok "secretstore/$store Ready"
+    server=$(k get secretstore "$store" -n "$NS" -o jsonpath='{.spec.provider.vault.server}' 2>/dev/null || true)
+    if [ "$ready" = "True" ] && [ "$server" = "https://vault.vault.svc:8200" ]; then
+        ok "secretstore/$store Ready (https)"
     else
-        fail "secretstore/$store not Ready (${ready:-missing})"
+        fail "secretstore/$store ready=${ready:-missing} server=${server:-missing}"
     fi
 done
 

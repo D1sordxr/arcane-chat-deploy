@@ -8,17 +8,22 @@
 - Рабочий контекст kubeconfig (по умолчанию `homelab`).
 - Классы хранения `local-path` (`WaitForFirstConsumer`, `Delete`, default) и
   `local-path-retain` (`WaitForFirstConsumer`, `Retain`).
-- Vault в режиме `standalone` по адресу `http://vault.vault.svc:8200`,
-  инициализированный и распечатанный (`1/1 Running`), с уже включёнными KV v2
-  `secret/` и auth-методом `kubernetes/`.
+- Vault в режиме `standalone` с внутрикластерным TLS по адресу
+  `https://vault.vault.svc:8200`, инициализированный и распечатанный
+  (`1/1 Running`), с уже включёнными KV v2 `secret/` и auth-методом
+  `kubernetes/`, публичным `ConfigMap` `vault/vault-ca` (ключ `ca.crt`) и
+  выставленными в `vault-0` переменными `VAULT_ADDR=https://127.0.0.1:8200` и
+  `VAULT_CACERT=/vault/userconfig/vault-tls/ca.crt`.
 - External Secrets Operator с CRD `external-secrets.io/v1`.
 - Stakater Reloader (реагирует на `reloader.stakater.com/auto: "true"`).
 - `metrics-server` (`kubectl top`).
 - Gateway API (`gateway.networking.k8s.io/v1`) и `Gateway`
   `traefik/traefik-gateway` с listener'ами `web` (`:443`) и `alt` (`:8443`).
 
-Репозиторий **не** трогает namespace'ы кластера (`vault`, `external-secrets`,
-`reloader`, `traefik`) и **не** перезаписывает `auth/kubernetes/config` в Vault.
+Репозиторий **не** изменяет namespace'ы кластера (`vault`, `external-secrets`,
+`reloader`, `traefik`) и **не** перезаписывает `auth/kubernetes/config` в Vault
+(из `vault` читается только публичный `ConfigMap` `vault-ca` для синхронизации
+в `arcane-chat`).
 
 ## Что нужно на рабочей машине
 

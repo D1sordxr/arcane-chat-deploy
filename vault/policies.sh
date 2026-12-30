@@ -1,7 +1,8 @@
 #!/usr/bin/env sh
 set -eu
 
-export VAULT_ADDR="${VAULT_ADDR:-http://127.0.0.1:8200}"
+export VAULT_ADDR="${VAULT_ADDR:-https://127.0.0.1:8200}"
+export VAULT_CACERT="${VAULT_CACERT:-/vault/userconfig/vault-tls/ca.crt}"
 : "${VAULT_TOKEN:?VAULT_TOKEN is required}"
 
 vault token lookup </dev/null >/dev/null

@@ -2,7 +2,7 @@
 
 [English](README.md) · Русский
 
-> Декларативный деплой и автоматизация для **Arcane Chat** поверх `arcane-cluster`: политики Vault и генерация секретов KV v2 через External Secrets Operator, прибитые Helm-чарты Bitnami (PostgreSQL, Redis, MinIO), ежедневные бэкапы PostgreSQL → MinIO, приватный `ghcr.io`, Go-бэкенд, SPA-фронтенд, голосовые через MinIO `:8443`, маршрутизация Gateway API и 77 read-only проверок.
+> Декларативный деплой и автоматизация для **Arcane Chat** поверх `arcane-cluster`: политики Vault и генерация секретов KV v2 через External Secrets Operator по внутрикластерному TLS, прибитые Helm-чарты Bitnami (PostgreSQL, Redis, MinIO), ежедневные бэкапы PostgreSQL → MinIO, приватный `ghcr.io`, Go-бэкенд, SPA-фронтенд, голосовые через MinIO `:8443`, маршрутизация Gateway API и 78 read-only проверок.
 
 ![Kubernetes](https://img.shields.io/badge/Kubernetes-326CE5?style=flat-square&logo=kubernetes&logoColor=white)
 ![Helm](https://img.shields.io/badge/Helm-0F1689?style=flat-square&logo=helm&logoColor=white)
@@ -21,7 +21,7 @@
 
 ```mermaid
 flowchart TD
-    V["Vault (KV v2, standalone)"] -- "kubernetes auth<br/>отдельная роль и политика на сервис" --> ESO["External Secrets Operator<br/>SecretStore → ExternalSecret"]
+    V["Vault (KV v2, standalone, TLS)"] -- "kubernetes auth по TLS<br/>отдельная роль и политика на сервис" --> ESO["External Secrets Operator<br/>SecretStore (vault-ca) → ExternalSecret"]
     ESO --> SEC["Kubernetes Secret"]
     CM["ConfigMap"] --> PODS["Поды<br/>envFrom / existingSecret / imagePullSecrets"]
     SEC --> PODS
@@ -35,7 +35,7 @@ flowchart TD
 
 - Выделенный контекст kubeconfig (`homelab`).
 - `local-path` (`Delete`, default) и `local-path-retain` (`Retain`).
-- Vault (`standalone`, `http://vault.vault.svc:8200`) с включёнными `secret/` (KV v2) и `kubernetes/` auth.
+- Vault (`standalone`, `https://vault.vault.svc:8200`, CA в `ConfigMap` `vault/vault-ca`) с включёнными `secret/` (KV v2) и `kubernetes/` auth.
 - ESO с API `external-secrets.io/v1` и Reloader с аннотацией `reloader.stakater.com/auto: "true"`.
 - Gateway API (`gateway.networking.k8s.io/v1`), `Gateway` `traefik/traefik-gateway` (`sectionName: web` на `:443` и `sectionName: alt` на `:8443`, TLS через `tailscale serve`).
 - Образы приложений из приватного registry `ghcr.io` (через `imagePullSecret` `ghcr-auth`).
@@ -60,7 +60,7 @@ kubectl config use-context homelab
 |---|---|---|
 | 0. Подготовка | Контракт кластера, утилиты, `deploy.env`, защита контекста | [00-prerequisites](docs/00-prerequisites.md) |
 | 1. Namespace и Vault | Namespace `arcane-chat`, SA, политики/роли и генерация секретов | [01-namespace-and-vault](docs/01-namespace-and-vault.md) |
-| 2. External Secrets | `SecretStore`, `ExternalSecret`, тест изоляции между ролями | [02-external-secrets](docs/02-external-secrets.md) |
+| 2. External Secrets | Синхронизация `vault-ca`, TLS `SecretStore`, `ExternalSecret`, тест изоляции | [02-external-secrets](docs/02-external-secrets.md) |
 | 3. PostgreSQL | Чарт `bitnami/postgresql` `18.11.1` (PG `18.6.0`), `local-path-retain`, DDL/DML | [03-postgres](docs/03-postgres.md) |
 | 4. Redis | Чарт `bitnami/redis` `28.1.0` (Redis `8.10.1`), `local-path`, Streams, лимит памяти | [04-redis](docs/04-redis.md) |
 | 5. MinIO | Чарт `bitnami/minio` `17.0.21` (MinIO `2025.7.23`), `bitnamilegacy`, `local-path-retain`, без консоли | [05-minio](docs/05-minio.md) |
@@ -70,7 +70,7 @@ kubectl config use-context homelab
 | 9. Голосовые сообщения | MinIO `:8443` (`sectionName: alt`), CORS, политика `s3:GetObject`, офлайн SigV4 | [09-voice](docs/09-voice.md) |
 | 10. Бэкапы PostgreSQL | Ежедневный `CronJob` (`pg_dump -Fc` → приватный бакет `backups`, ротация 14д) | [10-backups](docs/10-backups.md) |
 
-Инфраструктурный слой (шаги 1–5 + 10; `45` read-only проверок):
+Инфраструктурный слой (шаги 1–5 + 10; `46` read-only проверок):
 
 ```bash
 ./_apply-all.sh
@@ -84,7 +84,7 @@ kubectl config use-context homelab
 ./apps/_verify.sh
 ```
 
-В сумме `_verify.sh` (`45`) и `apps/_verify.sh` (`32`) выполняют **77** read-only проверок и не печатают значения `HTTP_ALLOWED_ORIGINS` и `MINIO_PUBLIC_ENDPOINT`.
+В сумме `_verify.sh` (`46`) и `apps/_verify.sh` (`32`) выполняют **78** read-only проверок и не печатают значения `HTTP_ALLOWED_ORIGINS` и `MINIO_PUBLIC_ENDPOINT`.
 
 ## Маршрутизация
 
@@ -134,7 +134,7 @@ kubectl config use-context homelab
   ci.yml                  # линт, парсинг YAML, kubeconform, gitleaks
 deploy.env.example        # шаблон локальных переменных; deploy.env не коммитится
 _apply-all.sh             # единый запуск инфры: namespace, SA, Vault, ESO, infra
-_verify.sh                # read-only проверка инфры, прав Postgres, Redis и бэкапов (45 проверок)
+_verify.sh                # read-only проверка инфры, Vault CA/TLS, прав Postgres, Redis и бэкапов (46 проверок)
 lib/
   env.sh                  # загрузка deploy.env и проверка обязательных переменных
   guard.sh                # отказ при несовпадении kubectl current-context и KUBE_CONTEXT
@@ -144,7 +144,7 @@ vault/
   _set-ghcr.sh            # запись GHCR username/token в secret/arcane-chat/ghcr по stdin
   policies.sh             # 5 политик и 5 ролей с префиксом arcane-chat-
   seed.sh                 # идемпотентная генерация случайных секретов в KV v2 (5 секретов)
-secrets/                  # 5 SecretStore, 8 ExternalSecret (включая ghcr) и _apply.sh
+secrets/                  # 5 TLS SecretStore (vault-ca), 8 ExternalSecret (включая ghcr) и _apply.sh (синк vault/vault-ca)
 infra/
   _apply-all.sh           # последовательная установка Postgres, Redis, MinIO и CronJob бэкапа
   _backup-now.sh          # ручной запуск Job бэкапа и вывод backups/postgres/
@@ -186,15 +186,15 @@ docs/                     # пошаговая документация, decisio
 | Компонент | Состояние |
 |---|---|
 | `namespace/arcane-chat`, 5 `ServiceAccount` | проверено на `homelab` |
-| Vault (`policies.sh`, `seed.sh`) | проверено на `homelab` (5 политик, 5 ролей, 5 сгенерированных секретов + `ghcr` через `_set-ghcr.sh`) |
-| ESO (`SecretStore`, `ExternalSecret`, тест изоляции) | проверено на `homelab` (`5/5` Ready, `7/7` infra `SecretSynced` + `ghcr` = `8/8`, `isolation-test` → `SecretSyncedError`) |
-| PostgreSQL `18.11.1`, Redis `28.1.0`, MinIO `17.0.21` | проверено на `homelab` (`_verify.sh`: `45/45`, `0 fail, 0 warn`; `62Mi` / `6Mi` / `74Mi`) |
+| Vault (`policies.sh`, `seed.sh`) | проверено на `homelab` (5 политик, 5 ролей, 5 сгенерированных секретов + `ghcr` через `_set-ghcr.sh`; скрипты обновлены под HTTPS / `VAULT_CACERT`) |
+| ESO (`SecretStore`, `ExternalSecret`, тест изоляции) | проверено на `homelab` (`vault-ca` синхронизирован, `5/5` Ready по `https://vault.vault.svc:8200`, `7/7` infra `SecretSynced` + `ghcr` = `8/8`, `isolation-test` → `SecretSyncedError`) |
+| PostgreSQL `18.11.1`, Redis `28.1.0`, MinIO `17.0.21` | проверено на `homelab` (`_verify.sh`: `46/46`, `0 fail, 0 warn`; `62Mi` / `6Mi` / `74Mi`) |
 | Приватный `ghcr.io` (`vault/_set-ghcr.sh`, `externalsecret-ghcr.yaml`) | проверено на `homelab` (`SecretSynced`, `kubernetes.io/dockerconfigjson`) |
 | Backend (`migrate`, `api`, `ws-server`, `outbox-processor`, `HTTPRoute`) | проверено на `homelab` (`sha-3084935`, миграция `20261219140000`, все `Deployment` `1/1` Ready; `api 5Mi`, `ws-server 2Mi`, `outbox-processor 2Mi`; auth rate limit `10`/`1m`, `listen_enabled: true` / `poll_interval: 10s` и cleaner проверены на `sha-dbd13b0`, конфигурация с тех пор не менялась) |
 | Frontend (`nginx-unprivileged`, `/` в `HTTPRoute`) | проверено на `homelab` (`sha-764a3e8`, `apps/_verify.sh`: `32/32`, `0 fail, 0 warn`; `frontend 5Mi`) |
 | Голосовые сообщения (`MinIO :8443`, `sectionName: alt`, `PathPrefix /voices`) | проверено на `homelab` (`GET /voices -> 403`, `OPTIONS PUT -> 204`, запись и воспроизведение в браузере проверены на `sha-3084935`, с подписью типа и размера файла) |
 | Бэкапы PostgreSQL → MinIO (`CronJob`) | проверено на `homelab` (`./infra/_backup-now.sh` снял и загрузил `31 KiB`, бакет `backups` приватный, `GET :8443/backups -> 404`) |
-| Итого проверок | `77/77` read-only проверок пройдено на `homelab` (`45/45` `_verify.sh` + `32/32` `apps/_verify.sh`, `0 fail, 0 warn`) |
+| Итого проверок | `78/78` read-only проверок пройдено на `homelab` (`46/46` `_verify.sh` + `32/32` `apps/_verify.sh`, `0 fail, 0 warn`) |
 
 ## Дальше
 

@@ -8,12 +8,26 @@
 
     ./secrets/_apply.sh
 
-Порядок важен: сначала применяются все `secretstore-*.yaml`, затем
-`externalsecret-*.yaml`, после чего скрипт ждёт `condition=Ready` у 7 базовых
-`ExternalSecret` (иначе при полном `_apply-all.sh` Helm-чарты могут стартовать
-раньше, чем появятся `postgres-auth`, `redis-auth`, `minio-auth`). Восьмой
-`ExternalSecret` (`ghcr`) проверяется отдельно с мягким таймаутом 15s, так как
-токен GHCR добавляется позже (шаг 6).
+Все пять `SecretStore` подключаются к Vault по внутрикластерному TLS
+(`https://vault.vault.svc:8200`) и проверяют сертификат через локальный
+`ConfigMap` `vault-ca` (ключ `ca.crt`) в поле `spec.provider.vault.caProvider`.
+Admission webhook ESO запрещает указывать `namespace` внутри `caProvider` у
+namespaced `SecretStore`, а inline `caBundle` в git не коммитится, чтобы
+репозиторий не зависел от конкретного CA кластера.
+
+Порядок внутри `./secrets/_apply.sh` важен:
+
+1. Идемпотентно синхронизируется публичный `ConfigMap` `vault-ca` (`ca.crt`) из
+   `vault/vault-ca` в namespace `arcane-chat` (`apply --server-side
+   --force-conflicts`).
+2. Применяются все `secretstore-*.yaml`, после чего скрипт ждёт
+   `condition=Ready` у всех пяти `SecretStore`.
+3. Применяются все `externalsecret-*.yaml`, после чего скрипт ждёт
+   `condition=Ready` у 7 базовых `ExternalSecret` (иначе при полном
+   `_apply-all.sh` Helm-чарты могут стартовать раньше, чем появятся
+   `postgres-auth`, `redis-auth`, `minio-auth`). Восьмой `ExternalSecret`
+   (`ghcr`) проверяется отдельно с мягким таймаутом 15s, так как токен GHCR
+   добавляется позже (шаг 6).
 
 ## Что создаётся
 
@@ -34,12 +48,20 @@
 `creationPolicy: Owner` ставит `ownerReference`, поэтому при удалении
 `ExternalSecret` связанный `Secret` удаляется автоматически.
 
-## Принудительная синхронизация
+## Принудительная синхронизация и проверка `SecretSynced=True`
 
 `refreshInterval: 1h` — это интервал опроса успешных синхронизаций. Чтобы не
-ждать час после ручного изменения секрета в Vault:
+ждать час после ручного изменения секрета в Vault или после перевода Vault на
+TLS / ротации CA:
 
     kubectl --context homelab annotate es api -n arcane-chat force-sync="$(date +%s)" --overwrite
+
+Принудительно пересинхронизировать все `ExternalSecret` в `arcane-chat` и
+убедиться, что все `SecretStore` в `Ready=True` и все `ExternalSecret` в
+`SecretSynced` (`Ready=True`):
+
+    kubectl --context homelab annotate externalsecret --all -n arcane-chat force-sync="$(date +%s)" --overwrite
+    kubectl --context homelab get secretstore,externalsecret -n arcane-chat
 
 При ошибках ESO повторяет попытки с экспоненциальным backoff автоматически.
 Если Vault запечатан после перезагрузки воркера, уже созданные `Secret` остаются

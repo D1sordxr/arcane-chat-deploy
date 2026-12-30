@@ -27,6 +27,11 @@
    (`read -rs`), отклоняет пустой токен и переносы строк.
 4. Передаёт `export VAULT_TOKEN=...` и текст скрипта в `kubectl exec -i` по
    stdin — токен не попадает в аргументы командной строки (`ps`).
+5. Все команды внутри `vault-0` работают по HTTPS через переменные контейнера
+   `VAULT_ADDR=https://127.0.0.1:8200` и
+   `VAULT_CACERT=/vault/userconfig/vault-tls/ca.crt` (скрипты `policies.sh` и
+   `seed.sh` используют эти же значения по умолчанию и никогда не передают
+   `-tls-skip-verify`).
 
 Что делает `vault/policies.sh`:
 

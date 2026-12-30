@@ -26,7 +26,9 @@ Tokens (classic)* и выпусти токен с **единственным** �
 Скрипт `vault/_set-ghcr.sh` проверит контекст через `lib/guard.sh`, спросит
 `VAULT_TOKEN`, логин GitHub (по умолчанию `d1sordxr`, приводится к нижнему
 регистру) и `read:packages` PAT без эха, и запишет JSON
-`{"username":"...","token":"..."}` в `secret/arcane-chat/ghcr` через stdin —
+`{"username":"...","token":"..."}` в `secret/arcane-chat/ghcr` через stdin по
+HTTPS внутри `vault-0` (`VAULT_ADDR=https://127.0.0.1:8200`,
+`VAULT_CACERT=/vault/userconfig/vault-tls/ca.crt`, без `-tls-skip-verify`) —
 токен не попадёт в `ps` и не сохранится на диске.
 
 ## 3. Синхронизировать `ghcr-auth` через ESO

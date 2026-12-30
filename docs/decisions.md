@@ -6,6 +6,21 @@ Vault в `arcane-cluster` общий на весь кластер. Полити�
 префиксом `arcane-chat-` (`arcane-chat-api`, `arcane-chat-ws-server` и т.д.),
 чтобы избежать пересечений с другими приложениями.
 
+## Внутрикластерный TLS для Vault и локальный `ConfigMap` `vault-ca`
+
+Все `SecretStore` подключаются к Vault по `https://vault.vault.svc:8200` и
+ссылаются на локальный `ConfigMap` `vault-ca` (ключ `ca.crt`) через
+`caProvider` без поля `namespace`.
+
+- Admission webhook ESO запрещает кросс-namespace ссылки в `caProvider` у
+  namespaced `SecretStore`, поэтому `vault/vault-ca` копируется в `arcane-chat`
+  в начале `./secrets/_apply.sh`.
+- Inline `caBundle` в git не используется: репозиторий остаётся независимым от
+  конкретного корневого CA кластера, а ротация CA сводится к повторному запуску
+  `./secrets/_apply.sh`.
+- Все скрипты внутри `vault-0` работают по `https://127.0.0.1:8200` с
+  `VAULT_CACERT=/vault/userconfig/vault-tls/ca.crt` без `-tls-skip-verify`.
+
 ## Отдельный путь `postgres-admin` и общий путь `jwt`
 
 В Vault KV v2 политики применяются к пути, а не к отдельному ключу.
